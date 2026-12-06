@@ -18,6 +18,9 @@ dist-ssr
 **/serviceAccountKey.json
 **/*service-account*.json
 
+# Video served from S3
+/src/assets/Videos/Corporativa Acatenango.mp4
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

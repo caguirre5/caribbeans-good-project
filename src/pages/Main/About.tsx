@@ -6,8 +6,6 @@ import Roasters from "../../components/RoastersBusinesses"
 //Images
 import image1 from "../../assets/Images/All/2A8A6795.jpg"
 
-import videoSrc from "../../assets/Videos/Corporativa Acatenango.mp4"
-
 import imageCircle1 from "../../assets/Images/All/Medina-39.jpg"
 import imageCircle2 from "../../assets/Images/All/Medina-28 - Copy.jpg"
 
@@ -17,6 +15,8 @@ import TeamCard from "../../components/TeamCard"
 
 import { getFirestore, collection, getDocs, query, orderBy } from "firebase/firestore";
 import { useEffect, useState } from "react";
+
+const videoSrc = "https://caribbeangoods-content-s3.s3.eu-west-2.amazonaws.com/images/Corporativa%20Acatenango.mp4";
 
 
 // import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
