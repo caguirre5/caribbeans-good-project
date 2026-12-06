@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getFirestore,
   collection,
@@ -22,6 +22,8 @@ import {
   auditErrorMessage,
   writeAuditLog,
 } from "../../../utils/auditLog";
+import { OrderPhotoHistory, OrderPhotoPicker, orderPhotoApi, orderPhotosEnabled, type PhotoDraft } from "../../../components/OrderDispatchPhotos";
+import { addOrderPhotoToEmail, dispatchPhotoPatch, isDispatchPhoto, isDispatchStatus, performOrderStatusChange, type DispatchPhoto } from "../../../utils/orderDispatchPhotos";
 
 interface OrderItem {
   bagKg?: number;
@@ -52,6 +54,9 @@ interface Order {
   preferredDeliveryDate?: Date | null;
   phone?: string | null;    
   trackingNumber?: string | null;
+  activeDispatchPhotoId?: string | null;
+  dispatchCycleId?: string | null;
+  preparationPhotos?: DispatchPhoto[];
 }
 
 
@@ -310,6 +315,40 @@ const OrdersList: React.FC = () => {
   const [statusSubmitting, setStatusSubmitting] = useState(false);
   const [statusError, setStatusError] = useState("");
   const [sendStatusEmail, setSendStatusEmail] = useState(true);
+  const [dispatchPhoto, setDispatchPhoto] = useState<PhotoDraft | null>(null);
+  const [photoPreparing, setPhotoPreparing] = useState(false);
+  const [statusPhase, setStatusPhase] = useState("");
+  const [statusFeedback, setStatusFeedback] = useState<{ orderId: string; message: string; warning: boolean } | null>(null);
+  const statusLock = useRef(false);
+  const statusDialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!statusModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    statusDialogRef.current?.focus();
+    return () => { document.body.style.overflow = previousOverflow; previousFocus?.focus(); };
+  }, [statusModalOpen]);
+
+  const closeStatusModal = () => {
+    if (statusLock.current || photoPreparing) return;
+    setStatusModalOpen(false); setStatusToApply(""); setStatusConfirm(false);
+    setSendStatusEmail(true); setStatusError(""); setDispatchPhoto(null);
+  };
+
+  const handleStatusDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") { event.preventDefault(); closeStatusModal(); }
+    if (event.key !== "Tab") return;
+    const controls = Array.from(statusDialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), [tabindex="0"]'
+    ) || []).filter(element => element.getClientRects().length > 0);
+    const first = controls[0], last = controls[controls.length - 1];
+    if (!first) { event.preventDefault(); statusDialogRef.current?.focus(); }
+    else if (event.shiftKey && (document.activeElement === first || document.activeElement === statusDialogRef.current)) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
 
   // Delete confirmation
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -504,6 +543,10 @@ const OrdersList: React.FC = () => {
           notes: data.notes ?? null,
           preferredDeliveryDate: toMaybeDate(data.preferredDeliveryDate),
           phone: data.phone ?? null, 
+          trackingNumber: data.trackingNumber ?? null,
+          activeDispatchPhotoId: data.activeDispatchPhotoId ?? null,
+          dispatchCycleId: data.dispatchCycleId ?? null,
+          preparationPhotos: Array.isArray(data.preparationPhotos) ? data.preparationPhotos.filter(isDispatchPhoto) : [],
         });
       });
       setOrders(loaded);
@@ -589,7 +632,8 @@ const OrdersList: React.FC = () => {
   };
 
   const confirmStatusChange = async () => {
-    if (!selectedOrder || !statusToApply) return;
+    if (!selectedOrder || !statusToApply || statusLock.current || photoPreparing || !statusConfirm || (isOnTheWayChange && !trackingNumber.trim())) return;
+    statusLock.current = true;
     const orderId = selectedOrder.id;
     const orderLabel = selectedOrder.orderNoShort || selectedOrder.id;
     const recipientEmail = selectedOrder.customerEmail || "";
@@ -603,6 +647,10 @@ const OrdersList: React.FC = () => {
     try {
       setStatusSubmitting(true);
       setStatusError("");
+      setStatusFeedback(null);
+      const photo = orderPhotosEnabled && statusToApply === "handoff" ? dispatchPhoto : null;
+      const photoPatch = dispatchPhotoPatch(selectedOrder, statusToApply, photo || undefined);
+      let uploadedPhoto: DispatchPhoto | null = null;
 
       await writeAuditLog({
         action: "order_status_change",
@@ -621,22 +669,25 @@ const OrdersList: React.FC = () => {
         },
       });
   
-      // 1) Actualizar estado en backend (ya tienes updateStatus)
-      await updateStatus(
-        orderId,
-        statusToApply,
-        isOnTheWayChange ? { trackingNumber: trackingNumber.trim() } : undefined
-      );
-
-  
-      // 2) Enviar correo al cliente (si se solicita y hay email)
-      if (sendStatusEmail && recipientEmail) {
-        try {
+      const { emailError } = await performOrderStatusChange({
+        upload: photo ? async () => {
+          setStatusPhase("Uploading photo...");
+          uploadedPhoto = await orderPhotoApi.upload(photo.id, photo.cycleId, photo.file, actor.uid || "");
+        } : undefined,
+        update: async () => {
+          setStatusPhase("Updating order...");
+          await updateStatus(orderId, statusToApply, {
+            ...(isOnTheWayChange ? { trackingNumber: trackingNumber.trim() } : {}), ...photoPatch,
+            ...(uploadedPhoto ? { preparationPhotos: [...(selectedOrder.preparationPhotos || []).filter(previous => previous.id !== uploadedPhoto!.id), uploadedPhoto] } : {}),
+          });
+        },
+        notify: sendStatusEmail && recipientEmail ? async () => {
+          setStatusPhase("Sending notification...");
           const token = await auth.currentUser?.getIdToken();
           const newStatusLabel = labelForEmail(selectedOrder, statusToApply);
           const trackingToSend = isOnTheWayChange ? trackingNumber.trim() : "";
           const subject = `Your order status is now ${newStatusLabel}`;
-          const html = buildOrderStatusEmailHTML(
+          let html = buildOrderStatusEmailHTML(
             orderLabel,
             newStatusLabel,
             trackingToSend || undefined,
@@ -644,6 +695,9 @@ const OrdersList: React.FC = () => {
           );
 
 
+          if (uploadedPhoto) {
+            html = addOrderPhotoToEmail(html, uploadedPhoto.url, new URL("/Portal?tab=my-orders", window.location.origin).href);
+          }
           const res = await fetch(
             `${import.meta.env.VITE_FULL_ENDPOINT}/email/sendCustomEmail`,
             {
@@ -679,8 +733,9 @@ const OrdersList: React.FC = () => {
               sendStatusEmail,
             },
           });
-        } catch (e) {
-          console.error("Email send error:", e);
+        } : undefined,
+      });
+      if (emailError) {
           await writeAuditLog({
             action: "order_status_email",
             level: "warning",
@@ -694,10 +749,12 @@ const OrdersList: React.FC = () => {
               status: statusToApply,
               sendStatusEmail,
             },
-            error: e,
+            error: emailError,
           });
-        }
       }
+      setStatusFeedback({ orderId, warning: !!emailError, message: emailError
+        ? `Order updated${photo ? " and photo saved" : ""}, but the notification was not confirmed. Check the email logs before resending.`
+        : `Order updated${photo ? " and photo saved" : ""}.${sendStatusEmail && recipientEmail ? " Notification sent." : ""}` });
 
       await writeAuditLog({
         action: "order_status_change",
@@ -720,6 +777,7 @@ const OrdersList: React.FC = () => {
       setStatusConfirm(false);
       setSendStatusEmail(true);
       setTrackingNumber("");
+      setDispatchPhoto(null);
     } catch (e) {
       console.error(e);
       const message = auditErrorMessage(e, "There was a problem updating the status.");
@@ -744,6 +802,8 @@ const OrdersList: React.FC = () => {
       });
     } finally {
       setStatusSubmitting(false);
+      setStatusPhase("");
+      statusLock.current = false;
     }
   };
   
@@ -848,7 +908,7 @@ const OrdersList: React.FC = () => {
   };
 
 
-  const updateStatus = async (orderId: string, newStatus: string, extra?: { trackingNumber?: string }) => {
+  const updateStatus = async (orderId: string, newStatus: string, extra?: { trackingNumber?: string; activeDispatchPhotoId?: string | null; dispatchCycleId?: string | null; preparationPhotos?: DispatchPhoto[] }) => {
     try {
       setUpdating(true);
       const auth = getAuth();
@@ -962,7 +1022,7 @@ const OrdersList: React.FC = () => {
       await updateDoc(doc(getFirestore(), "orders", orderId), {
         status: appliedStatus,
         updatedAt: serverTimestamp(),
-        ...(extra?.trackingNumber ? { trackingNumber: extra.trackingNumber } : {}),
+        ...extra,
       });
 
       await writeAuditLog({
@@ -982,13 +1042,13 @@ const OrdersList: React.FC = () => {
       setOrders((prev) =>
         prev.map((o) =>
           o.id === orderId
-            ? { ...o, status: appliedStatus, ...(isOnTheWayChange ? { trackingNumber: trackingNumber.trim() } : {}) }
+            ? { ...o, status: appliedStatus, ...extra }
             : o
         )
 
       );
       if (selectedOrder?.id === orderId) {
-        setSelectedOrder({ ...selectedOrder, status: appliedStatus });
+        setSelectedOrder({ ...selectedOrder, status: appliedStatus, ...extra });
       }
     } catch (err) {
       console.error(err);
@@ -1137,6 +1197,8 @@ if (selectedOrder) {
               setStatusError("");
               setSendStatusEmail(true);
               setTrackingNumber("");
+              setDispatchPhoto(null);
+              setPhotoPreparing(false);
               setStatusModalOpen(true);
             }}
             className="border border-gray-300 px-2 py-1 rounded-md text-sm bg-white"
@@ -1152,6 +1214,7 @@ if (selectedOrder) {
       </div>
 
       {/* Meta blocks */}
+      {statusFeedback?.orderId === o.id && <p role="status" className={`mb-4 rounded-md border p-3 text-sm ${statusFeedback.warning ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>{statusFeedback.message}</p>}
       <div className="grid md:grid-cols-2 gap-6 mb-6">
         <div>
           <p className="text-xs font-semibold text-gray-700 mb-1">Customer</p>
@@ -1226,6 +1289,8 @@ if (selectedOrder) {
           </div>
         </div>
       </div>
+
+      {orderPhotosEnabled && <OrderPhotoHistory key={o.id} orderId={o.id} activePhotoId={isDispatchStatus(o.status) ? o.activeDispatchPhotoId : null} />}
 
       {/* Items */}
       <div>
@@ -1430,9 +1495,9 @@ if (selectedOrder) {
 
       {/* MODAL: Confirm status change (CompanyManager style) */}
       {statusModalOpen && selectedOrder && (
-        <div className="fixed inset-0 flex items-center justify-center z-50 bg-black bg-opacity-50">
-          <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
-            <h2 className="text-lg font-bold mb-2">Confirm status update</h2>
+        <div className="fixed inset-0 flex items-center justify-center z-50 bg-black bg-opacity-50 p-4">
+          <div ref={statusDialogRef} tabIndex={-1} onKeyDown={handleStatusDialogKeyDown} role="dialog" aria-modal="true" aria-labelledby="order-status-title" aria-busy={statusSubmitting || photoPreparing} className="max-h-[90dvh] overflow-y-auto bg-white p-5 rounded-lg shadow-lg max-w-md w-full outline-none">
+            <h2 id="order-status-title" className="text-lg font-bold mb-2">Confirm status update</h2>
 
             <p className="text-sm text-gray-600 mb-4">
               You’re about to change the status of order{" "}
@@ -1453,7 +1518,7 @@ if (selectedOrder) {
               <input
                 type="checkbox"
                 checked={sendStatusEmail && !!selectedOrder.customerEmail}
-                disabled={!selectedOrder.customerEmail}
+                disabled={statusSubmitting || !selectedOrder.customerEmail}
                 onChange={(e) => setSendStatusEmail(e.target.checked)}
                 className="mt-0.5 h-4 w-4"
               />
@@ -1472,6 +1537,7 @@ if (selectedOrder) {
               <input
                 type="checkbox"
                 checked={statusConfirm}
+                disabled={statusSubmitting}
                 onChange={(e) => setStatusConfirm(e.target.checked)}
                 className="h-4 w-4"
               />
@@ -1485,6 +1551,7 @@ if (selectedOrder) {
                 </label>
                 <input
                   value={trackingNumber}
+                  disabled={statusSubmitting}
                   onChange={(e) => {
                     setTrackingNumber(e.target.value);
                     setStatusError("");
@@ -1498,6 +1565,10 @@ if (selectedOrder) {
               </div>
             )}
 
+            {orderPhotosEnabled && statusToApply === "handoff" && <OrderPhotoPicker value={dispatchPhoto} onChange={setDispatchPhoto} disabled={statusSubmitting} onBusy={setPhotoPreparing} cycleId={isDispatchStatus(selectedOrder.status) ? selectedOrder.dispatchCycleId : null} />}
+            {selectedOrder.activeDispatchPhotoId && !isDispatchStatus(statusToApply) && <p className="mb-3 text-xs text-amber-800">The previous preparation photo will remain in history, but will no longer belong to the current dispatch.</p>}
+            {statusSubmitting && <p role="status" className="mb-3 text-sm text-[#174B3D]"><span className="mr-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />{statusPhase || "Updating..."}</p>}
+
             {statusError && (
               <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-3 mb-3">
                 {statusError}
@@ -1507,14 +1578,8 @@ if (selectedOrder) {
             <div className="flex justify-end gap-2 mt-5">
               <button
                 className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400 text-sm"
-                disabled={statusSubmitting}
-                onClick={() => {
-                  setStatusModalOpen(false);
-                  setStatusToApply("");
-                  setStatusConfirm(false);
-                  setSendStatusEmail(true);
-                  setStatusError("");
-                }}
+                disabled={statusSubmitting || photoPreparing}
+                onClick={closeStatusModal}
               >
                 Cancel
               </button>
@@ -1522,7 +1587,7 @@ if (selectedOrder) {
               <button
                 className={[
                   "px-4 py-2 rounded text-sm text-white",
-                  statusSubmitting ||
+                  statusSubmitting || photoPreparing ||
                   !statusConfirm ||
                   (isOnTheWayChange && !trackingNumber.trim())
                     ? "bg-[#174B3D] opacity-70 cursor-not-allowed"
@@ -1530,7 +1595,7 @@ if (selectedOrder) {
                 ].join(" ")}
                 disabled={
                   !statusConfirm ||
-                  statusSubmitting ||
+                  statusSubmitting || photoPreparing ||
                   (isOnTheWayChange && !trackingNumber.trim())
                 }
                 onClick={confirmStatusChange}

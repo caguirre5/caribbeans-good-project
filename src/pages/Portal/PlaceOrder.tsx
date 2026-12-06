@@ -157,10 +157,10 @@ const PlaceOrder: React.FC = () => {
                     </div>
                     <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
                       <p className="rounded-lg bg-black/10 px-3 py-2">
-                        <span className="text-white/70">Mon–Sat:</span> 8am–2pm
+                        <span className="text-white/70">Monday–Friday:</span> 8am–4pm
                       </p>
                       <p className="rounded-lg bg-black/10 px-3 py-2">
-                        <span className="text-white/70">Sunday:</span> 9am–3pm
+                        <span className="text-white/70">Saturday–Sunday:</span> 9am–4pm
                       </p>
                     </div>
                   </div>

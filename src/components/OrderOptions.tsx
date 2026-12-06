@@ -53,6 +53,7 @@ interface SheetData {
 interface CoffeeSelection {
   inventoryItemId?: string | null;
   variety: string;
+  process?: string; // Display only; excluded from the order payload.
   amount: number;
   price: number;
   bagKg?: number;
@@ -68,6 +69,9 @@ interface CoffeeSelection {
   contractOwnerEmail?: string | null;
   contractOwnerName?: string | null;
 }
+
+const coffeeOptionKey = (item: { id?: string; inventoryItemId?: string | null; sourceType?: string; contractId?: string; contractSelectionIndex?: number }) =>
+  JSON.stringify([item.sourceType || 'inventory', item.id || item.inventoryItemId || '', item.contractId || '', item.contractSelectionIndex ?? null]);
 
 interface DonationsData {
   donations: number;
@@ -290,7 +294,7 @@ const PlaceOrderForm: React.FC<PlaceOrderFormProps> = ({ onClose }) => {
   const [contractCoffeeOptions, setContractCoffeeOptions] = useState<SheetData[]>([]);
   const [isInventoryLoading, setIsInventoryLoading] = useState(false);
   const [isContractCoffeeLoading, setIsContractCoffeeLoading] = useState(false);
-  const [selectedVariety, setSelectedVariety] = useState('');
+  const [selectedCoffeeKey, setSelectedCoffeeKey] = useState('');
   const [coffeeQuery, setCoffeeQuery] = useState('');
   const [showCoffeeOptions, setShowCoffeeOptions] = useState(false);
   const [coffeeOptionScope, setCoffeeOptionScope] = useState<'reserved' | 'all'>('reserved');
@@ -495,8 +499,8 @@ const PlaceOrderForm: React.FC<PlaceOrderFormProps> = ({ onClose }) => {
   const isCoffeeOptionsLoading = isInventoryLoading || isContractCoffeeLoading;
 
   const selectedCoffee = useMemo(
-    () => visibleSheetData.find((item) => coffeeOptionValue(item) === selectedVariety) || null,
-    [selectedVariety, visibleSheetData]
+    () => visibleSheetData.find((item) => coffeeOptionKey(item) === selectedCoffeeKey) || null,
+    [selectedCoffeeKey, visibleSheetData]
   );
   const selectedBagKg = selectedCoffee ? toNum(selectedCoffee.bagKg, BAG_KG) : null;
 
@@ -618,7 +622,10 @@ const PlaceOrderForm: React.FC<PlaceOrderFormProps> = ({ onClose }) => {
               <tbody>
                 {coffeeSelections.map((it, i) => (
                   <tr key={i} className="border-t">
-                    <td className="p-2">{it.variety}</td>
+                    <td className="p-2">
+                      {it.variety}
+                      {it.process && <span className="mt-0.5 block break-words text-xs text-gray-500">{it.process}</span>}
+                    </td>
                     <td className="p-2 text-right">{it.amount}</td>
                     <td className="p-2 text-right">{it.bagKg || BAG_KG}</td>
                     <td className="p-2 text-right">£{it.price.toFixed(2)}</td>
@@ -1004,11 +1011,11 @@ const PlaceOrderForm: React.FC<PlaceOrderFormProps> = ({ onClose }) => {
     fetchContractCoffeeOptions();
   }, [currentUser?.uid, orderCustomerEmail, orderCustomerUserId, orderCustomerCompanyIds, sheetData, isAdmin]);
 const handleVarietySelect = (value: string) => {
-    setSelectedVariety(value);
+    setSelectedCoffeeKey(value);
     setCoffeeQuery('');
     setShowCoffeeOptions(false);
 
-    const selected = visibleSheetData.find((item) => coffeeOptionValue(item) === value);
+    const selected = visibleSheetData.find((item) => coffeeOptionKey(item) === value);
 
     if (selected) {
       const parsedPrice = toNum(selected.Price);
@@ -1021,22 +1028,21 @@ const handleVarietySelect = (value: string) => {
     }
   };
   const handleAddItem = () => {
-    if (!selectedVariety || amount <= 0 || price <= 0) return;
+    if (!selectedCoffee || amount <= 0 || price <= 0) return;
 
-    if (coffeeSelections.some((item) => item.variety === selectedVariety)) {
-      alert('This variety has already been added.');
+    if (coffeeSelections.some((item) => coffeeOptionKey(item) === selectedCoffeeKey)) {
+      alert('This coffee has already been added.');
       return;
     }
 
-    const selected = visibleSheetData.find(
-      (item) => (item.optionValue || `${item.Variety} (${item.Farm})`) === selectedVariety
-    );
+    const selected = selectedCoffee;
 
     setCoffeeSelections((prev) => [
       ...prev,
       {
         inventoryItemId: selected?.id || null,
-        variety: selectedVariety,
+        variety: coffeeOptionValue(selected),
+        process: selected.Process,
         amount,
         price,
         bagKg: selected?.bagKg || BAG_KG,
@@ -1053,7 +1059,7 @@ const handleVarietySelect = (value: string) => {
         contractOwnerName: selected?.contractOwnerName,
       },
     ]);
-    setSelectedVariety('');
+    setSelectedCoffeeKey('');
     setCoffeeQuery('');
     setShowCoffeeOptions(false);
     setAmount(0);
@@ -1490,7 +1496,7 @@ const handleVarietySelect = (value: string) => {
       }
 
       setCoffeeSelections([]);
-      setSelectedVariety('');
+      setSelectedCoffeeKey('');
       setAmount(0);
       setPrice(0);
       setStockAvailable(null);
@@ -1749,7 +1755,7 @@ const handleVarietySelect = (value: string) => {
           <div className="relative">
             <input
               type="text"
-              value={showCoffeeOptions ? coffeeQuery : selectedCoffee ? coffeeOptionValue(selectedCoffee) : coffeeQuery}
+              value={showCoffeeOptions ? coffeeQuery : selectedCoffee ? [coffeeOptionValue(selectedCoffee), selectedCoffee.Process].filter(Boolean).join(' - ') : coffeeQuery}
               onFocus={() => {
                 setShowCoffeeOptions(true);
                 setCoffeeQuery('');
@@ -1757,8 +1763,8 @@ const handleVarietySelect = (value: string) => {
               onChange={(e) => {
                 setCoffeeQuery(e.target.value);
                 setShowCoffeeOptions(true);
-                if (selectedVariety) {
-                  setSelectedVariety('');
+                if (selectedCoffeeKey) {
+                  setSelectedCoffeeKey('');
                   setPrice(0);
                   setStockAvailable(null);
                 }
@@ -1840,16 +1846,16 @@ const handleVarietySelect = (value: string) => {
                 ) : (
                   <div className="space-y-1">
                     {coffeeOptionsForPicker.map((item, i) => {
-                      const label = coffeeOptionValue(item);
+                      const key = coffeeOptionKey(item);
                       const stockBags = coffeeStockBags(item);
                       const isContractReserved = item.sourceType === 'contract_reserved';
-                      const isSelected = selectedVariety === label;
+                      const isSelected = selectedCoffeeKey === key;
 
                       return (
                         <button
                           key={(item.sourceType || 'inventory') + '-' + (item.contractId || item.id || i) + '-' + (item.contractSelectionIndex ?? i)}
                           type="button"
-                          onClick={() => handleVarietySelect(label)}
+                          onClick={() => handleVarietySelect(key)}
                           className={[
                             'w-full rounded-xl border px-3 py-3 text-left transition',
                             isSelected
@@ -1870,6 +1876,9 @@ const handleVarietySelect = (value: string) => {
                                 <span className="font-semibold text-gray-950">{item.Variety}</span>
                               </div>
                               <p className="mt-0.5 text-xs text-gray-500">{item.Farm}</p>
+                              {item.Process && (
+                                <p className="mt-1 break-words text-xs text-gray-500">{item.Process}</p>
+                              )}
                               {isContractReserved && (
                                 <>
                                   <p className="mt-1 text-xs font-medium text-emerald-800">
@@ -1883,9 +1892,6 @@ const handleVarietySelect = (value: string) => {
                                     </p>
                                   )}
                                 </>
-                              )}
-                              {!isContractReserved && item.Process && (
-                                <p className="mt-1 text-xs text-gray-500">{item.Process}</p>
                               )}
                             </div>
                             <div className="flex shrink-0 items-center gap-2 text-xs sm:flex-col sm:items-end sm:gap-1">
@@ -1979,7 +1985,8 @@ const handleVarietySelect = (value: string) => {
                   >
                     ×
                   </button>
-                  <div className="font-semibold text-gray-900">{item.variety}</div>
+                  <div className="break-words pr-6 font-semibold text-gray-900">{item.variety}</div>
+                  {item.process && <div className="mt-1 break-words pr-6 text-xs text-gray-500">{item.process}</div>}
                   {item.sourceType === 'contract_reserved' && (
                     <div className="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
                       Reserved contract {item.contractNo || ''}
@@ -2106,9 +2113,8 @@ const handleVarietySelect = (value: string) => {
                       <p className="font-semibold">Loom Coffeehouse</p>
                       <p className="mt-1 text-sm leading-relaxed">128 Maryhill Road, Glasgow. G20 7QS</p>
                       <div className="mt-3 text-sm">
-                        <p>Tuesday – Friday <span className="text-gray-600">(8 am – 2 pm)</span></p>
-                        <p>Saturday <span className="text-gray-600">(9 am – 3 pm)</span></p>
-                        <p>Sunday <span className="text-gray-600">(10 am – 2 pm)</span></p>
+                        <p>Monday – Friday <span className="text-gray-600">(8 am – 4 pm)</span></p>
+                        <p>Saturday – Sunday <span className="text-gray-600">(9 am – 4 pm)</span></p>
                       </div>
                     </div>
                   </div>

@@ -11,6 +11,7 @@ import {
 type InventoryVisibilityOptions = {
   isAdmin?: boolean;
   currentUserId?: string | null;
+  samplesOnly?: boolean;
 };
 
 type InventoryQuery = {
@@ -20,13 +21,14 @@ type InventoryQuery = {
 
 export const fetchReadableInventoryDocs = async (
   db: Firestore,
-  { isAdmin = false, currentUserId = null }: InventoryVisibilityOptions = {}
+  { isAdmin = false, currentUserId = null, samplesOnly = false }: InventoryVisibilityOptions = {}
 ): Promise<QueryDocumentSnapshot<DocumentData>[]> => {
   const inventoryRef = collection(db, "inventoryItems");
+  const availabilityField = samplesOnly ? "availableForSamples" : "isActive";
 
   if (isAdmin) {
     try {
-      const snap = await getDocs(inventoryRef);
+      const snap = await getDocs(samplesOnly ? query(inventoryRef, where(availabilityField, "==", true)) : inventoryRef);
       return snap.docs;
     } catch (error) {
       console.error("[inventory] admin query failed", error);
@@ -39,7 +41,7 @@ export const fetchReadableInventoryDocs = async (
       label: "public inventory query",
       run: async () => {
         const snap = await getDocs(
-          query(inventoryRef, where("isActive", "==", true), where("groupNames", "==", []))
+          query(inventoryRef, where(availabilityField, "==", true), where("groupNames", "==", []))
         );
         return snap.docs;
       },
@@ -53,7 +55,7 @@ export const fetchReadableInventoryDocs = async (
         const snap = await getDocs(
           query(
             inventoryRef,
-            where("isActive", "==", true),
+            where(availabilityField, "==", true),
             where("allowedUserIds", "array-contains", currentUserId)
           )
         );

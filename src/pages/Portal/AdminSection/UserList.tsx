@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
+import { portalRolesOf } from '../../../utils/portalRoles';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faChevronDown,
@@ -187,9 +188,14 @@ const UserList: React.FC = () => {
   };
 
   // --- DELETE (backend) ---
+  const isProtectedAccount = (user: any) =>
+    portalRolesOf(user?.roles).some((role) => ['developer', 'owner', 'admin'].includes(role));
+
   const handleDelete = async (uid: string) => {
     if (uid === currentUser?.uid)
       return alert("You can't delete your own account");
+    if (isProtectedAccount(users.find((user) => user.uid === uid)))
+      return alert('Remove privileged access before deleting this account.');
 
     try {
       const token = await currentUser?.getIdToken();
@@ -453,8 +459,10 @@ const UserList: React.FC = () => {
           <button
             type="button"
             onClick={() => setModalUser(user.uid)}
+            disabled={user.uid === currentUser?.uid || isProtectedAccount(user)}
+            title={isProtectedAccount(user) ? 'Remove privileged access before deleting this account' : 'Delete user'}
             className="h-9 px-3 rounded-md text-sm font-medium inline-flex items-center gap-2
-                       border border-red-200 bg-white text-red-700 hover:bg-red-50"
+                       border border-red-200 bg-white text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <FontAwesomeIcon icon={faTrash} />
             Delete User

@@ -23,6 +23,7 @@ import { fetchReadableInventoryDocs } from "../utils/inventoryVisibility";
 interface InventoryTableRow {
   id: string;
   Farm: string;
+  Region: string;
   Variety: string;
   harvestYear: number;
   Process: string;
@@ -219,6 +220,7 @@ const CompareModal = ({
           </div>
 
           <Row label="Farm" a={left.Farm} b={right.Farm} />
+          <Row label="Region" a={left.Region || "-"} b={right.Region || "-"} />
           <Row label="Variety" a={left.Variety} b={right.Variety} />
           <Row label="Process" a={left.Process} b={right.Process} />
           <Row
@@ -327,6 +329,7 @@ const GoogleSheetTable: React.FC = () => {
           return {
             id: docSnap.id,
             Farm: String(row.farm ?? "").trim(),
+            Region: String(row.region ?? "").trim(),
             Variety: formatVariety(row),
             harvestYear: getHarvestYear(row),
             Process: String(row.process ?? "").trim(),
@@ -413,6 +416,7 @@ const GoogleSheetTable: React.FC = () => {
 
       return [
         item.Farm,
+        item.Region,
         item.Variety,
         item.Process,
         item["Our Tasting Notes"],
@@ -625,6 +629,7 @@ const GoogleSheetTable: React.FC = () => {
 
       const body = pdfSelectedRows.map((row) => [
         row.Farm || "-",
+        row.Region || "-",
         row.Variety || "-",
         row.Process || "-",
         row["Our Tasting Notes"] || "-",
@@ -633,9 +638,10 @@ const GoogleSheetTable: React.FC = () => {
       ]);
 
       autoTable(doc, {
-        head: [["Farm", "Variety", "Process", "Tasting notes", "Bags", "Price / kg"]],
+        head: [["Farm", "Region", "Variety", "Process", "Tasting notes", "Bags", "Price / kg"]],
         body,
-        startY: 140,
+        startY: Math.max(140, 120 + filterLines.length * 10 + 10),
+        rowPageBreak: "avoid",
         theme: "grid",
         tableWidth: "auto",
         margin: { top: 96, right: 36, bottom: 42, left: 36 },
@@ -657,12 +663,13 @@ const GoogleSheetTable: React.FC = () => {
         },
         alternateRowStyles: { fillColor: [247, 250, 246] },
         columnStyles: {
-          0: { cellWidth: 118 },
-          1: { cellWidth: 140 },
-          2: { cellWidth: 80 },
-          3: { cellWidth: 278 },
-          4: { cellWidth: 60, halign: "right" },
-          5: { cellWidth: 72, halign: "right" },
+          0: { cellWidth: 108 },
+          1: { cellWidth: 84 },
+          2: { cellWidth: 132 },
+          3: { cellWidth: 70 },
+          4: { cellWidth: pageWidth - 72 - 538 },
+          5: { cellWidth: 62, halign: "right" },
+          6: { cellWidth: 82, halign: "right" },
         },
         didParseCell: (data: any) => {
           if (data.section !== "body") return;
@@ -673,7 +680,7 @@ const GoogleSheetTable: React.FC = () => {
             data.cell.styles.fillColor = data.row.index % 2 === 0 ? [255, 252, 232] : [255, 248, 204];
           }
 
-          if (data.column.index === 4 && row.availableBags <= 0) {
+          if (data.column.index === 5 && row.availableBags <= 0) {
             data.cell.styles.textColor = [185, 28, 28];
             data.cell.styles.fontStyle = "bold";
           }
@@ -738,7 +745,7 @@ const GoogleSheetTable: React.FC = () => {
                 <input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="Farm, variety, process or tasting notes"
+                  placeholder="Farm, region, variety, process or tasting notes"
                   className="h-10 w-full rounded-md border border-[#174B3D]/15 bg-white px-3 text-sm text-[#044421] outline-none transition placeholder:text-[#044421]/35 focus:border-[#174B3D] focus:ring-2 focus:ring-[#174B3D]/10"
                 />
               </div>
@@ -857,13 +864,15 @@ const GoogleSheetTable: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm">
-              <table className="min-w-full bg-white">
+              <div className="max-w-full overflow-x-auto">
+              <table className="min-w-[1000px] w-full bg-white">
               <thead className="text-xs">
                 <tr>
                   <th className="py-2 px-2 border-b bg-[#9da793] text-center w-[110px]">
                     Compare
                   </th>
                   <th className="py-2 px-4 border-b bg-[#9da793] text-center">Farm</th>
+                  <th className="py-2 px-4 border-b bg-[#9da793] text-center">Region</th>
                   <th className="py-2 px-4 border-b bg-[#9da793] text-center">Variety</th>
                   <th className="py-2 px-4 border-b bg-[#9da793] text-center">Process</th>
                   <th className="py-2 px-4 border-b bg-[#9da793] text-center">
@@ -911,6 +920,7 @@ const GoogleSheetTable: React.FC = () => {
                       </td>
 
                       <td className="py-2 px-4 border-b">{row.Farm}</td>
+                      <td className="py-2 px-4 border-b">{row.Region || "-"}</td>
 
                       <td className="py-2 px-4 border-b">
                         <div className="flex items-center gap-2">
@@ -938,6 +948,7 @@ const GoogleSheetTable: React.FC = () => {
                 })}
               </tbody>
               </table>
+              </div>
 
               <div className="flex flex-col gap-3 border-t border-[#174B3D]/10 bg-[#f7faf6] px-4 py-3 text-sm text-[#044421]/75 sm:flex-row sm:items-center sm:justify-between">
                 <span>

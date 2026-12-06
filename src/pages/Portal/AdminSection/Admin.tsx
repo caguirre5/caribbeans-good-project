@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faBars,
+  faBox,
   faBriefcase,
   faCalendarDays,
   faChevronLeft,
@@ -14,6 +15,7 @@ import {
   faUserCheck,
   faUsers,
   faUsersGear,
+  faUserShield,
 } from '@fortawesome/free-solid-svg-icons';
 import UserList from './UserList';
 import Requests from './Requests';
@@ -21,28 +23,35 @@ import ProjectsList from './ProjectsList';
 import ContractsDashboard from './ContractDashboard';
 import TeamMembersDashboard from './TeamDashboard';
 import OrdersList from './OrdersList';
+import Samples from './Samples';
 import GroupsManager from './Groups';
 import CompaniesManager from './Companies';
 import EventsManager from './EventsManager';
 import SystemLogs from './SystemLogs';
+import PortalRoleManager from './PortalRoleManager';
+import { useAuth } from '../../../contexts/AuthContext';
 
 type AdminTab =
   | 'users'
   | 'requests'
   | 'orders'
+  | 'samples'
   | 'projects'
   | 'groups'
   | 'contracts'
   | 'teammembers'
   | 'companies'
   | 'events'
-  | 'logs';
+  | 'logs'
+  | 'administrators';
 
 const tabs: { id: AdminTab; label: string; description: string; icon: any }[] = [
   { id: 'users', label: 'Users', description: 'Accounts, groups and roles', icon: faUsers },
+  { id: 'administrators', label: 'Administrators', description: 'Portal admin access', icon: faUserShield },
   { id: 'requests', label: 'Requests', description: 'Pending access approvals', icon: faUserCheck },
   { id: 'contracts', label: 'Contracts', description: 'Reservations and dispatches', icon: faFileContract },
   { id: 'orders', label: 'Orders', description: 'Fulfilment workflow', icon: faReceipt },
+  { id: 'samples', label: 'Samples', description: 'Requests and dispatches', icon: faBox },
   { id: 'logs', label: 'Logs', description: 'Actions and errors', icon: faClipboardList },
   { id: 'events', label: 'Events', description: 'Portal announcements', icon: faCalendarDays },
   { id: 'companies', label: 'Companies', description: 'Company memberships', icon: faBriefcase },
@@ -52,9 +61,13 @@ const tabs: { id: AdminTab; label: string; description: string; icon: any }[] = 
 ];
 
 const Dashboard: React.FC = () => {
+  const { userRoles } = useAuth();
+  const canManageAdmins = userRoles.includes('owner') || userRoles.includes('developer');
+  const visibleTabs = tabs.filter((tab) => tab.id !== 'administrators' || canManageAdmins);
   const [activeTab, setActiveTab] = useState<AdminTab>('users');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const selectedTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : 'users';
+  const activeMeta = visibleTabs.find((tab) => tab.id === selectedTab) ?? tabs[0];
 
   return (
     <div className="min-w-0 max-w-full overflow-x-hidden px-4 lg:pr-10" style={{ minHeight: 'calc(100vh - 15rem)' }}>
@@ -103,8 +116,8 @@ const Dashboard: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-1">
-              {tabs.map((tab) => {
-                const selected = activeTab === tab.id;
+              {visibleTabs.map((tab) => {
+                const selected = selectedTab === tab.id;
                 return (
                   <button
                     key={tab.id}
@@ -163,12 +176,14 @@ const Dashboard: React.FC = () => {
             </div>
           </div>
 
-          {activeTab === 'users' && <UserList />}
+          {selectedTab === 'users' && <UserList />}
+          {selectedTab === 'administrators' && canManageAdmins && <PortalRoleManager role='admin' />}
           {activeTab === 'requests' && <Requests />}
           {activeTab === 'projects' && <ProjectsList />}
           {activeTab === 'contracts' && <ContractsDashboard />}
           {activeTab === 'teammembers' && <TeamMembersDashboard />}
           {activeTab === 'orders' && <OrdersList />}
+          {activeTab === 'samples' && <Samples />}
           {activeTab === 'groups' && <GroupsManager />}
           {activeTab === 'companies' && <CompaniesManager />}
           {activeTab === 'events' && <EventsManager />}

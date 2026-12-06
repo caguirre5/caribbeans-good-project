@@ -1,0 +1,117 @@
+{
+    "farms": [
+      {
+        "title": "Niagara",
+        "medal": "We plant a tree for every 30kg bag of Hunbatz sold!",
+        "region": "Fraijanes",
+        "altitude": "1,730 °",
+        "intro": "A collection of small coffee producers in the western region known as 'the highlands' of Guatemala. With each 30kg bag of Hunbatz, we sell we plant a tree.",
+        "description": "A collection of small coffee producers in the western region known as 'the highlands' of Guatemala. With each 30kg bag of Hunbatz, we sell we plant a tree.",
+        "details": [
+          {
+            "Geographical and Climate": "Information"
+          },
+          {
+            "Characteristics ​Shade trees": "Endemic trees, banana trees, bean trees"
+          },
+          {
+            "Variety of coffee": "Bourbon, Caturra & Pache"
+          }
+        ],
+        "buttonText": "Price & Availability",
+        "finca": true,
+        "coordenates": [5, 5],
+        "color": "#df9a87"
+      },
+      {
+        "title": "Sunrise Valley",
+        "medal": "Awarded Best Coffee 2023!",
+        "region": "Antigua",
+        "altitude": "1,500 °",
+        "intro": "Located in the heart of Antigua, Sunrise Valley offers premium coffee beans grown at high altitudes.",
+        "description": "Located in the heart of Antigua, Sunrise Valley offers premium coffee beans grown at high altitudes.",
+        "details": [
+          {
+            "Geographical and Climate": "Sunny, with moderate rainfall"
+          },
+          {
+            "Characteristics ​Shade trees": "Pine trees, oak trees"
+          },
+          {
+            "Variety of coffee": "Typica, Bourbon"
+          }
+        ],
+        "buttonText": "Price & Availability",
+        "finca": true,
+        "coordenates": [6, 6],
+        "color": "#f0af83"
+      },
+      {
+        "title": "Moonlight Peak",
+        "region": "Huehuetenango",
+        "altitude": "1,800 °",
+        "description": "High in the mountains of Huehuetenango, Moonlight Peak provides a rich, aromatic coffee experience.",
+        "details": [
+          {
+            "Geographical and Climate": "Cool climate with frequent mist"
+          },
+          {
+            "Characteristics ​Shade trees": "Coffee trees, cocoa trees"
+          },
+          {
+            "Variety of coffee": "Catuai, Pacamara"
+          }
+        ],
+        "buttonText": "Price & Availability",
+        "finca": true,
+        "coordenates": [7, 7],
+        "color": "#9ed1c4"
+      },
+      {
+        "title": "Emerald Ridge",
+        "medal": "Sustainability Award 2022",
+        "region": "Cobán",
+        "altitude": "1,400 °",
+        "intro": "Emerald Ridge focuses on sustainable farming practices in the lush region of Cobán.",
+        "description": "Emerald Ridge focuses on sustainable farming practices in the lush region of Cobán.",
+        "details": [
+          {
+            "Geographical and Climate": "Tropical, with high humidity"
+          },
+          {
+            "Characteristics ​Shade trees": "Mahogany, cedar"
+          },
+          {
+            "Variety of coffee": "Geisha, Maragogipe"
+          }
+        ],
+        "buttonText": "Price & Availability",
+        "finca": true,
+        "coordenates": [8, 8],
+        "color": "#c9d3c0"
+      },
+      {
+        "title": "Golden Harvest",
+        "region": "Acatenango",
+        "altitude": "1,600 °",
+        "intro": "Golden Harvest is renowned for its vibrant and fruity coffee, cultivated on the slopes of Acatenango.",
+        "description": "Golden Harvest is renowned for its vibrant and fruity coffee, cultivated on the slopes of Acatenango.",
+        "details": [
+          {
+            "Geographical and Climate": "Warm, with volcanic soil"
+          },
+          {
+            "Characteristics ​Shade trees": "Avocado trees, fig trees"
+          },
+          {
+            "Variety of coffee": "SL28, Gesha"
+          }
+        ],
+        "buttonText": "Price & Availability",
+        "finca": true,
+        "coordenates": [9, 9],
+        "color": "#eecc84"
+      }
+    ]
+  }
+  

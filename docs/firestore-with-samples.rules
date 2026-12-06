@@ -1,0 +1,419 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && (
+          request.auth.token.get('admin', false) == true
+          || (
+            'roles' in userData()
+            && userData().roles.hasAny(['admin'])
+          )
+        );
+    }
+
+    function isDeveloper() {
+      return isSignedIn()
+        && 'roles' in userData()
+        && userData().roles.hasAny(['developer']);
+    }
+
+    function portalRoles(data) {
+      return data.get('roles', []) is list ? data.get('roles', []) : [];
+    }
+
+    function isPortalOwner() {
+      return isSignedIn() && portalRoles(userData()).hasAny(['owner']);
+    }
+
+    function changedPortalRoles() {
+      let before = portalRoles(resource.data).toSet();
+      let after = portalRoles(request.resource.data).toSet();
+      return before.difference(after).union(after.difference(before));
+    }
+
+    function canCreateOwnAccount(userId) {
+      let data = request.resource.data;
+      return isSignedIn()
+        && userId == request.auth.uid
+        && data.keys().hasOnly([
+          'uid', 'email', 'firstName', 'lastName', 'createdAt', 'photoURL',
+          'isActive', 'emailVerified', 'profileCompleted', 'roles'
+        ])
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.lower() == request.auth.token.email.lower()
+        && data.roles == ['user']
+        && data.isActive == false
+        && data.profileCompleted == false;
+    }
+
+    function canUpdateOwnProfile(userId) {
+      return isSignedIn()
+        && userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'firstName', 'lastName', 'phoneNumber', 'title', 'company',
+          'companyWebsite', 'position', 'photoURL', 'profileCompleted', 'updatedAt'
+        ]);
+    }
+
+    function canDisableOwnAccount(userId) {
+      return isSignedIn()
+        && userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['disabled', 'disabledAt'])
+        && request.resource.data.disabled == true
+        && request.resource.data.disabledAt is string;
+    }
+
+    function canAdministerAccount() {
+      return (isAdmin() || isDeveloper())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'firstName', 'lastName', 'phoneNumber', 'title', 'company',
+          'companyWebsite', 'position', 'photoURL', 'profileCompleted', 'updatedAt',
+          'groups', 'companyIds', 'isActive', 'emailVerified', 'disabled', 'disabledAt', 'roles'
+        ])
+        && request.resource.data.get('roles', []) is list
+        && changedPortalRoles().hasOnly(['user', 'roaster']);
+    }
+
+    function canChangeManagedPortalRoles(userId) {
+      let before = portalRoles(resource.data).toSet();
+      let after = portalRoles(request.resource.data).toSet();
+      let added = after.difference(before);
+      let changed = changedPortalRoles();
+      return isSignedIn()
+        && userId != request.auth.uid
+        && request.resource.data.roles is list
+        && !before.hasAny(['developer'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roles', 'updatedAt'])
+        && (!added.hasAny(['owner', 'admin']) || resource.data.get('isActive', false) == true)
+        && (!after.hasAny(['owner']) || after.hasAny(['admin']))
+        && (
+          (isDeveloper() && changed.hasOnly(['owner', 'admin']))
+          || (isPortalOwner() && !before.hasAny(['owner']) && changed.hasOnly(['admin']))
+        );
+    }
+
+    function userGroups() {
+      return isSignedIn() && 'groups' in userData()
+        ? userData().groups
+        : [];
+    }
+
+    function userCompanyIds() {
+      return isSignedIn() && 'companyIds' in userData()
+        ? userData().companyIds
+        : [];
+    }
+
+    function companyMemberPath(companyId) {
+      return /databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid);
+    }
+
+    function companyMemberData(companyId) {
+      return get(companyMemberPath(companyId)).data;
+    }
+
+    function isActiveCompanyMember(companyId) {
+      return isSignedIn()
+        && exists(companyMemberPath(companyId))
+        && companyMemberData(companyId).status == "active";
+    }
+
+    function canOrderForCompany(companyId) {
+      return isActiveCompanyMember(companyId)
+        && ["owner", "admin", "member"].hasAny([companyMemberData(companyId).role]);
+    }
+
+    function canViewCompanyContract(companyIds) {
+      return isSignedIn()
+        && companyIds is list
+        && userCompanyIds().hasAny(companyIds);
+    }
+
+    function hasNoCompanyShare(data) {
+      return !("companyAccessIds" in data)
+        || !(data.companyAccessIds is list)
+        || data.companyAccessIds.size() == 0;
+    }
+
+    function hasSingleCompanyOrderAccess(data) {
+      return "companyAccessIds" in data
+        && data.companyAccessIds is list
+        && data.companyAccessIds.size() == 1
+        && canOrderForCompany(data.companyAccessIds[0]);
+    }
+
+    function canReadInventoryItem() {
+      return isSignedIn()
+        && resource.data.isActive == true
+        && (
+          !('groupNames' in resource.data)
+          || resource.data.groupNames.size() == 0
+          || userGroups().hasAny(resource.data.groupNames)
+          || isAdmin()
+          || isDeveloper()
+        );
+    }
+
+    match /users/{userId} {
+      // Preserve existing reads; restrict writes according to their purpose.
+      allow read: if isSignedIn();
+      allow create: if canCreateOwnAccount(userId);
+      allow update: if canUpdateOwnProfile(userId)
+        || canDisableOwnAccount(userId)
+        || canAdministerAccount()
+        || canChangeManagedPortalRoles(userId);
+      allow delete: if (isAdmin() || isDeveloper())
+        && userId != request.auth.uid
+        && !portalRoles(resource.data).hasAny(['developer', 'owner', 'admin']);
+    }
+
+    match /contracts/{contractId} {
+      allow get: if isSignedIn()
+        && (
+          resource.data.email == request.auth.token.email
+          || resource.data.userId == request.auth.uid
+          || (
+            "companyAccessIds" in resource.data
+            && canViewCompanyContract(resource.data.companyAccessIds)
+          )
+          || isAdmin()
+          || isDeveloper()
+        );
+
+      // Needed for Order Now queries using array-contains-any on companyAccessIds.
+      allow list: if isSignedIn();
+
+      allow create, update, delete: if isAdmin() || isDeveloper();
+    }
+
+    match /projects/{projectId} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && (
+          request.auth.uid == projectId
+          || request.auth.token.admin == true
+          || isAdmin()
+          || isDeveloper()
+        );
+    }
+
+    match /teamMembers/{memberId} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && (
+          request.auth.uid == memberId
+          || request.auth.token.admin == true
+          || isAdmin()
+          || isDeveloper()
+        );
+    }
+
+    match /orders/{orderId} {
+      allow read: if isSignedIn()
+        && (
+          resource.data.createdBy == request.auth.uid
+          || resource.data.createdByEmail == request.auth.token.email
+          || hasSingleCompanyOrderAccess(resource.data)
+          || isAdmin()
+          || isDeveloper()
+        );
+
+      allow create: if isSignedIn()
+        && request.resource.data.status == "pending"
+        && (
+          isAdmin()
+          || isDeveloper()
+          || (
+            request.resource.data.createdBy == request.auth.uid
+            && (
+              hasNoCompanyShare(request.resource.data)
+              || hasSingleCompanyOrderAccess(request.resource.data)
+            )
+          )
+        );
+
+      allow update, delete: if isAdmin() || isDeveloper();
+      match /dispatchPhotos/{photoId} {
+        allow read: if isAdmin() || isDeveloper();
+        allow write: if false;
+      }
+    }
+
+    match /counters/{counterId} {
+      allow read, create, update: if isSignedIn()
+        && counterId == "orders";
+    }
+
+    match /groups/{groupId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin() || isDeveloper();
+    }
+
+    match /companies/{companyId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin() || isDeveloper();
+
+      match /members/{memberId} {
+        allow read: if isSignedIn();
+        allow create, update, delete: if isAdmin() || isDeveloper();
+      }
+    }
+
+    match /companyEvents/{eventId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /inventoryItems/{itemId} {
+      allow read: if isAdmin()
+        || isDeveloper()
+        || (
+          isSignedIn()
+          && (resource.data.get('isActive', false) == true || resource.data.get('availableForSamples', false) == true)
+          && (
+            !('groupNames' in resource.data)
+            || resource.data.groupNames.size() == 0
+            || (
+              'allowedUserIds' in resource.data
+              && resource.data.allowedUserIds.hasAny([request.auth.uid])
+            )
+          )
+        );
+
+      allow create, update, delete: if isAdmin() || isDeveloper();
+    }
+
+    match /stockEntries/{entryId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    match /stockMovements/{movementId} {
+      allow read, create, update, delete: if isAdmin() || isDeveloper();
+    }
+
+    match /stockLots/{lotId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    match /stockReservations/{reservationId} {
+      allow read, create, update, delete: if isAdmin() || isDeveloper();
+    }
+
+    match /systemLogs/{logId} {
+      allow read, create: if isAdmin() || isDeveloper();
+      allow update, delete: if false;
+    }
+
+    function validSampleItem(index, canReadAll) {
+      let item = request.resource.data.items[index];
+      let inventory = get(/databases/$(database)/documents/inventoryItems/$(item.inventoryItemId)).data;
+      // All nine required fields are checked below; exact size also rejects extra fields.
+      return item.keys().size() == 9
+        && item.inventoryItemId is string
+        // Rules string concatenation is type-strict; every metadata field must be a string.
+        && (item.varietyName + item.farm + item.region + item.variety + item.harvestYear + item.process + item.tastingNotes) is string
+        && item.quantity is int && item.quantity >= 1
+        && inventory.get('availableForSamples', false) == true
+        && (canReadAll || request.auth.uid in inventory.get('allowedUserIds', [])
+          || inventory.get('groupNames', []) == []);
+    }
+    
+    function validSampleRequest(canReadAll) {
+      let data = request.resource.data;
+      let items = data.items;
+      let address = data.address;
+      // Field counts plus the required field checks preserve the schema with fewer evaluations.
+      return data.keys().size() == 16
+        && data.createdBy == request.auth.uid
+        && data.customerEmail == request.auth.token.email
+        && data.requestNo is string
+        && data.customerName is string && data.customerName.size() > 0
+        && data.phone is string && data.notes is string
+        && address is map
+        && address.keys().size() == 6
+        && address.line1 is string && address.line1.size() > 0
+        && address.line2 is string
+        && address.city is string && address.city.size() > 0
+        && address.region is string
+        && address.postcode is string && address.postcode.size() > 0
+        && address.country is string && address.country.size() > 0
+        && data.sampleType in ['Green', 'Roasted']
+        && data.status == 'pending'
+        && data.dispatchedAt == null && data.dispatchedBy == null
+        && data.createdAt == request.time && data.updatedAt == request.time
+        && data.notifications == {'status': 'pending'}
+        && items is list && items.size() >= 1 && items.size() <= 6
+        && validSampleItem(0, canReadAll)
+        && (items.size() < 2 || validSampleItem(1, canReadAll))
+        && (items.size() < 3 || validSampleItem(2, canReadAll))
+        && (items.size() < 4 || validSampleItem(3, canReadAll))
+        && (items.size() < 5 || validSampleItem(4, canReadAll))
+        && (items.size() < 6 || validSampleItem(5, canReadAll))
+        && data.totalSamples is int && data.totalSamples <= 6
+        && data.totalSamples == items[0].quantity
+          + (items.size() > 1 ? items[1].quantity : 0)
+          + (items.size() > 2 ? items[2].quantity : 0)
+          + (items.size() > 3 ? items[3].quantity : 0)
+          + (items.size() > 4 ? items[4].quantity : 0)
+          + (items.size() > 5 ? items[5].quantity : 0);
+    }
+    
+    match /sampleRequests/{sampleId} {
+      allow get: if isSignedIn() && (
+        !exists(/databases/$(database)/documents/sampleRequests/$(sampleId))
+        || resource.data.createdBy == request.auth.uid
+        || isAdmin() || isDeveloper()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.createdBy == request.auth.uid || isAdmin() || isDeveloper()
+      );
+      allow create: if isSignedIn() && ((isAdmin() || isDeveloper()) ? validSampleRequest(true) : validSampleRequest(false));
+    
+      allow update: if isSignedIn() && (
+        (
+          (isAdmin() || isDeveloper())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'dispatchedAt', 'dispatchedBy', 'updatedAt', 'statusHistory'
+          ])
+          && request.resource.data.status in ['pending', 'dispatched']
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.statusHistory is list
+          && (
+            (request.resource.data.status == 'pending'
+              && request.resource.data.dispatchedAt == null
+              && request.resource.data.dispatchedBy == null)
+            || (request.resource.data.status == 'dispatched'
+              && request.resource.data.dispatchedAt == request.time
+              && request.resource.data.dispatchedBy == request.auth.uid)
+          )
+        )
+        || (
+          resource.data.createdBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notifications', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.notifications.keys().hasOnly(['status', 'failedRecipients', 'attemptedAt'])
+          && request.resource.data.notifications.keys().hasAll(['status', 'failedRecipients', 'attemptedAt'])
+          && request.resource.data.notifications.status in ['sent', 'partial', 'failed']
+          && request.resource.data.notifications.failedRecipients is list
+          && request.resource.data.notifications.failedRecipients.size() <= 4
+          && request.resource.data.notifications.attemptedAt == request.time
+        )
+      );
+      allow delete: if false;
+    }
+  }
+}
+

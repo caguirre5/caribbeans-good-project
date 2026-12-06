@@ -1,0 +1,328 @@
+
+const express = require('express');
+const { admin, db } = require('../config/firebaseAdminConfig'); // Importa Firebase Admin SDK
+const router = express.Router();
+
+const verifyAdmin = async (req, res, next) => {
+  const idToken = req.headers.authorization?.split('Bearer ')[1];
+  
+  if (!idToken) {
+    return res.status(403).send('Unauthorized');
+  }
+
+  try {
+    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const user = await db.collection('users').doc(decodedToken.uid).get();
+    const userData = user.data();
+
+    if (userData.roles && userData.roles.includes('admin')) {
+      req.user = decodedToken;
+      next();
+    } else {
+      return res.status(403).send('Insufficient permissions');
+    }
+  } catch (error) {
+    console.error('Error verifying token:', error);
+    return res.status(403).send('Unauthorized');
+  }
+};
+
+const verifyUser = async (req, res, next) => {
+  const idToken = req.headers.authorization?.split('Bearer ')[1];
+
+  if (!idToken) {
+    return res.status(403).send('Unauthorized');
+  }
+
+  try {
+    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    req.user = decodedToken;
+    next();
+  } catch (error) {
+    console.error('Error verifying token:', error);
+    return res.status(403).send('Unauthorized');
+  }
+};
+
+// Ruta para obtener todos los usuarios (solo para administradores)
+router.get('/users', verifyAdmin, async (req, res) => {
+    try {
+        const usersSnapshot = await db.collection('users').get();
+        const users = usersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        res.status(200).json(users); // Envía la respuesta con los usuarios encontrados
+    } catch (error) {
+        console.error('Error fetching users:', error);
+        res.status(500).send('Failed to fetch users'); // Envía un error si ocurre un problema
+    }
+});
+
+// Ruta para validar que el correo esta asociado a una cuenta
+router.post('/users/check-email', async (req, res) => {
+  const { email } = req.body;
+
+  if (!email) {
+    return res.status(400).json({ error: 'Email is required' });
+  }
+
+  try {
+    const db = admin.firestore();
+    const usersRef = db.collection('users');
+    const snapshot = await usersRef.where('email', '==', email.trim().toLowerCase()).get();
+
+    if (snapshot.empty) {
+      return res.status(200).json({ exists: false });
+    }
+
+    return res.status(200).json({ exists: true });
+  } catch (error) {
+    console.error('Error checking email:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+
+// Ruta para obtener todos los posts (autenticación requerida)
+router.get('/posts', verifyUser, async (req, res) => {
+  try {
+    const postsSnapshot = await db.collection('posts').orderBy('createdAt', 'desc').get();
+    const posts = postsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    res.json(posts);
+  } catch (error) {
+    console.error('Error fetching posts:', error);
+    res.status(500).send('Failed to fetch posts');
+  }
+});
+
+// Ruta para actualizar un valor específico de un proyecto
+router.patch('/projects/:projectId/:field', verifyAdmin, async (req, res) => {
+  const { projectId, field } = req.params;
+  const { newValue } = req.body;
+
+  console.log('Entramos a la ruta');
+  // Valida que el campo sea actualizable
+  if (!['money', 'trees', 'donations'].includes(field)) {
+    return res.status(400).send('Invalid field');
+  }
+
+  try {
+    const projectRef = db.collection('projects').doc(projectId);
+    const projectDoc = await projectRef.get();
+
+    if (!projectDoc.exists) {
+      return res.status(404).send('Project not found');
+    }
+
+    // Actualizar el campo específico
+    await projectRef.update({
+      [field]: newValue
+    });
+
+    res.status(200).send(`Project ${field} updated successfully.`);
+  } catch (error) {
+    console.error('Error updating project:', error);
+    res.status(500).send('Failed to update project');
+  }
+});
+
+// Ruta para actualizar el rol del usuario (solo para administradores)
+router.post('/users/:uid/role', verifyAdmin, async (req, res) => {
+  const { uid } = req.params;
+  const { role } = req.body; // role es "roaster" o cualquier otro rol que quieras agregar o remover
+
+  if (!role) {
+    console.log(res, "role is required")
+    return res.status(400).send('Role is required');
+  }
+
+  try {
+    const userRef = db.collection('users').doc(uid);
+    const userDoc = await userRef.get();
+
+    if (!userDoc.exists) {
+      console.log(res, "User not found")
+      return res.status(404).send('User not found');
+    }
+
+    const userData = userDoc.data();
+    const currentRoles = userData.roles || [];
+
+    let updatedRoles;
+    if (currentRoles.includes(role)) {
+      // Remover el rol si ya lo tiene
+      updatedRoles = currentRoles.filter(r => r !== role);
+    } else {
+      // Agregar el rol si no lo tiene
+      updatedRoles = [...currentRoles, role];
+    }
+
+    await userRef.update({ roles: updatedRoles });
+
+    res.status(200).send(`Role ${role} ${currentRoles.includes(role) ? 'removed' : 'added'} successfully.`);
+  } catch (error) {
+    console.error('Error updating user role:', error);
+    res.status(500).send('Failed to update user role');
+  }
+});
+
+// Ruta para guardar la última conexión del usuario
+router.post('/users/:uid/last-login', verifyUser, async (req, res) => {
+  const { uid } = req.params;
+
+  try {
+    const userRef = db.collection('users').doc(uid);
+    const userDoc = await userRef.get();
+
+    if (!userDoc.exists) {
+      console.log("User not found");
+      return res.status(404).send("User not found");
+    }
+
+    await userRef.update({
+      lastLogin: new Date().toISOString()  // Guarda como ISO string
+    });
+
+    res.status(200).send('Last login updated successfully.');
+  } catch (error) {
+    console.error('Error updating last login:', error);
+    res.status(500).send('Failed to update last login.');
+  }
+});
+
+// Ruta para activar un usuario (solo para administradores)
+router.post('/users/:uid/activate', verifyAdmin, async (req, res) => {
+  const { uid } = req.params;
+
+  try {
+    const userRef = db.collection('users').doc(uid);
+    const userDoc = await userRef.get();
+
+    if (!userDoc.exists) {
+      return res.status(404).send('User not found');
+    }
+
+    await userRef.update({ isActive: true });
+
+    res.status(200).send('User activated successfully.');
+  } catch (error) {
+    console.error('Error activating user:', error);
+    res.status(500).send('Failed to activate user');
+  }
+});
+
+// Ruta para crear un nuevo post
+router.post('/posts', verifyUser, async (req, res) => {
+  const { title, content } = req.body;
+
+  if (!title || !content) {
+    return res.status(400).send('Title and content are required');
+  }
+
+  const newPost = {
+    title,
+    content,
+    authorId: req.user.uid,
+    authorName: req.user.name || 'Anonymous',
+    createdAt: new Date(),
+  };
+
+  try {
+    const docRef = await db.collection('posts').add(newPost);
+    res.status(201).send({ id: docRef.id, ...newPost });
+  } catch (error) {
+    console.error('Error creating post:', error);
+    res.status(500).send('Failed to create post');
+  }
+});
+
+router.delete('/users/:uid/delete', verifyAdmin, async (req, res) => {
+  const { uid } = req.params;
+
+  try {
+    const userRef = db.collection('users').doc(uid);
+    const userDoc = await userRef.get();
+
+    if (!userDoc.exists) {
+      return res.status(404).send('User not found');
+    }
+
+    await userRef.delete();
+
+    res.status(200).send('User deleted successfully.');
+  } catch (error) {
+    console.error('Error deleting user:', error);
+    res.status(500).send('Failed to delete user');
+  }
+});
+
+// Ruta para eliminar un post (autorizado para el autor o admin)
+router.delete('/posts/:id', verifyUser, async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const postRef = db.collection('posts').doc(id);
+    const postDoc = await postRef.get();
+
+    if (!postDoc.exists) {
+      return res.status(404).send('Post not found');
+    }
+
+    const postData = postDoc.data();
+
+    // Verifica si el usuario actual es el autor del post o si es admin
+    const userRef = db.collection('users').doc(req.user.uid);
+    const userDoc = await userRef.get();
+    const userData = userDoc.data();
+
+    if (postData.authorId !== req.user.uid && !(userData.roles && userData.roles.includes('admin'))) {
+      return res.status(403).send('You do not have permission to delete this post');
+    }
+
+    await postRef.delete();
+
+    res.status(200).send('Post deleted successfully');
+  } catch (error) {
+    console.error('Error deleting post:', error);
+    res.status(500).send('Failed to delete post');
+  }
+});
+
+// Ruta para obtener todos los contratos (solo para administradores)
+router.get('/contracts', verifyAdmin, async (req, res) => {
+  try {
+    const contractsSnapshot = await db.collection('contracts').get();
+    const contracts = contractsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    res.json(contracts);
+  } catch (error) {
+    console.error('Error fetching contracts:', error);
+    res.status(500).send('Failed to fetch contracts');
+  }
+});
+
+// Ruta para actualizar el estado de un contrato (solo para administradores)
+router.post('/contracts/:id/status', verifyAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body; // El nuevo estado se recibe desde el body
+
+  if (!status) {
+    return res.status(400).send('Status is required');
+  }
+
+  try {
+    const contractRef = db.collection('contracts').doc(id);
+    const contractDoc = await contractRef.get();
+
+    if (!contractDoc.exists) {
+      return res.status(404).send('Contract not found');
+    }
+
+    await contractRef.update({ status });
+
+    res.status(200).send(`Contract status updated to ${status}`);
+  } catch (error) {
+    console.error('Error updating contract status:', error);
+    res.status(500).send('Failed to update contract status');
+  }
+});
+
+
+module.exports = router;

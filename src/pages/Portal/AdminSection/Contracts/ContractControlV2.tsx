@@ -18,6 +18,8 @@ import { useAuth } from '../../../../contexts/AuthContext';
 
 type State = 'planned' | 'due' | 'missed' | 'partial' | 'ok' | 'ahead' | 'open';
 type RowStatus = 'on_track' | 'ahead' | 'behind' | 'due' | 'needs_extension';
+type ContractLifecycleStatus = 'pending' | 'active' | 'completed' | 'cancelled' | 'unknown';
+type StatusFilter = 'all' | RowStatus | ContractLifecycleStatus;
 type Selection = { variety?: string; farm?: string; bags?: unknown; bagKg?: unknown; lineKg?: unknown; remainingBags?: unknown; remainingKg?: unknown };
 type Contract = { id: string; contractNo?: string | null; name?: string | null; email?: string | null; status?: string | null; createdAt?: unknown; details?: any; reservation?: any; selections?: Selection[] | null; dispatchHistory?: any[] | null };
 type OrderItem = { bags?: number; bagKg?: number; lineKg?: number; sourceType?: string; contractId?: string; contractSelectionIndex?: number; varietyName?: string };
@@ -27,7 +29,7 @@ type Plan = { currentEndMonth?: string; expectedOverrides?: Record<string, Recor
 type Target = { expectedBags: number; expectedKg: number };
 type Cell = Target & { key: string; label: string; actualBags: number; actualKg: number; openBags: number; openKg: number; state: State };
 type VarietyRow = { selectionIndex: number; variety: string; totalBags: number; totalKg: number; remainingBags: number; remainingKg: number; fulfilledBags: number; fulfilledKg: number; bagKg: number; cells: Cell[] };
-type ControlRow = { contract: Contract; contractNo: string; customer: string; startMonth: string; endMonth: string; originalEndMonth: string; periodLabel: string; status: RowStatus; totalBags: number; totalKg: number; remainingBags: number; remainingKg: number; fulfilledBags: number; fulfilledKg: number; completionPct: number; monthsLeft: number; baseBags: number; baseKg: number; currentBags: number; currentKg: number; nextBags: number; plannedToDateKg: number; balanceKg: number; openKg: number; varieties: VarietyRow[] };
+type ControlRow = { contract: Contract; contractNo: string; customer: string; startMonth: string; endMonth: string; originalEndMonth: string; periodLabel: string; status: RowStatus; lifecycleStatus: ContractLifecycleStatus; totalBags: number; totalKg: number; remainingBags: number; remainingKg: number; fulfilledBags: number; fulfilledKg: number; completionPct: number; monthsLeft: number; baseBags: number; baseKg: number; currentBags: number; currentKg: number; nextBags: number; plannedToDateKg: number; balanceKg: number; openKg: number; varieties: VarietyRow[] };
 type EditTarget = { contractId: string; contractNo: string; monthKey: string; monthLabel: string; selectionIndex: number; variety: string; currentBags: number };
 
 const monthNumbers: Record<string, number> = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
@@ -37,6 +39,7 @@ const toDate = (value: any): Date | null => { if (!value) return null; if (value
 const monthKey = (date: Date | null) => date ? date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') : '';
 const currentMonthKey = () => monthKey(new Date());
 const monthFromParts = (month?: unknown, year?: unknown) => { const y = n(year); const m = monthNumbers[String(month || '').toLowerCase()] || n(month); return y && m ? y + '-' + String(m).padStart(2, '0') : ''; };
+const validMonthKey = (value: unknown) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || '').trim());
 const addMonths = (key: string, amount: number) => { const parts = key.split('-').map(Number); const date = new Date(parts[0], parts[1] - 1 + amount, 1); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0'); };
 const monthDiffInclusive = (start: string, end: string) => { const s = start.split('-').map(Number); const e = end.split('-').map(Number); return Math.max(0, (e[0] - s[0]) * 12 + (e[1] - s[1]) + 1); };
 const monthsBetween = (start: string, end: string) => Array.from({ length: Math.min(monthDiffInclusive(start, end), 60) }, (_, index) => addMonths(start, index));
@@ -48,8 +51,9 @@ const reservationOf = (contract: Contract) => contract.details?.reservation || c
 const planOf = (contract: Contract): Plan => reservationOf(contract).controlPlan || {};
 const selectionName = (selection: Selection, index: number) => String(selection.variety || selection.farm || 'Coffee ' + (index + 1)).trim();
 const bagKgOf = (selection: Selection) => { const bags = n(selection.bags); const lineKg = n(selection.lineKg); return n(selection.bagKg, bags > 0 && lineKg > 0 ? lineKg / bags : 24); };
-const originalPeriodOf = (contract: Contract) => { const reservation = reservationOf(contract); const created = monthKey(toDate(contract.createdAt)) || currentMonthKey(); const start = String(reservation.startMonth || '').trim() || monthFromParts(reservation.month1, reservation.year1) || created; const months = Math.max(1, Math.round(n(reservation.months, 1))); const end = String(reservation.endMonth || '').trim() || monthFromParts(reservation.month2, reservation.year2) || addMonths(start, months - 1); return { start, end }; };
-const periodOf = (contract: Contract) => { const original = originalPeriodOf(contract); const reservation = reservationOf(contract); const plan = planOf(contract); const end = String(plan.currentEndMonth || reservation.currentEndMonth || '').trim() || original.end; return { start: original.start, end, originalEnd: original.end }; };
+const originalPeriodOf = (contract: Contract) => { const reservation = reservationOf(contract); const created = monthKey(toDate(contract.createdAt)) || currentMonthKey(); const rawStart = String(reservation.startMonth || '').trim(); const start = validMonthKey(rawStart) ? rawStart : monthFromParts(reservation.month1, reservation.year1) || created; const months = Math.max(1, Math.round(n(reservation.months, 1))); const rawEnd = String(reservation.endMonth || '').trim(); const end = validMonthKey(rawEnd) ? rawEnd : monthFromParts(reservation.month2, reservation.year2) || addMonths(start, months - 1); return { start, end }; };
+const periodOf = (contract: Contract) => { const original = originalPeriodOf(contract); const reservation = reservationOf(contract); const plan = planOf(contract); const rawEnd = String(plan.currentEndMonth || reservation.currentEndMonth || '').trim(); const end = validMonthKey(rawEnd) ? rawEnd : original.end; return { start: original.start, end, originalEnd: original.end }; };
+const lifecycleStatusOf = (contract: Contract): ContractLifecycleStatus => { const status = String(contract.status || '').toLowerCase().trim(); return status === 'pending' || status === 'active' || status === 'completed' || status === 'cancelled' ? status : 'unknown'; };
 const fmtKg = (value: number) => Math.round(value).toLocaleString() + ' kg';
 const fmtBags = (value: number) => Math.round(value).toLocaleString() + ' bags';
 const distribute = (total: number, slots: number) => { const safeTotal = Math.max(0, Math.round(total)); if (slots <= 0) return []; const base = Math.floor(safeTotal / slots); const remainder = safeTotal % slots; return Array.from({ length: slots }, (_, index) => base + (index === slots - 1 ? remainder : 0)); };
@@ -152,14 +156,13 @@ const latestActualMonth = (actuals: Map<number, Map<string, Actual>>) => {
 
 const buildRow = (contract: Contract, orders: Order[]): ControlRow | null => {
   const basePeriod = periodOf(contract);
-  if (!/^\d{4}-\d{2}$/.test(basePeriod.start) || !/^\d{4}-\d{2}$/.test(basePeriod.end)) return null;
+  if (!validMonthKey(basePeriod.start) || !validMonthKey(basePeriod.end)) return null;
   const actuals = actualsBySelection(contract, orders);
   const activityEnd = latestActualMonth(actuals);
   const period = { ...basePeriod, end: activityEnd ? maxMonth(basePeriod.end, activityEnd) : basePeriod.end };
   const monthKeys = monthsBetween(period.start, period.end);
   if (!monthKeys.length) return null;
   const totals = totalsOf(contract);
-  if (totals.totalKg <= 0) return null;
   const plan = planOf(contract);
   const varieties: VarietyRow[] = selectionsOf(contract).map((selection, selectionIndex) => {
     const totalBags = roundBags(selection.bags);
@@ -191,7 +194,7 @@ const buildRow = (contract: Contract, orders: Order[]): ControlRow | null => {
   else if (balanceKg < -Math.max(1, baseKg * 0.2)) status = 'behind';
   else if (balanceKg > Math.max(1, baseKg * 0.2)) status = 'ahead';
   else if (today >= period.start && today <= period.end) status = 'due';
-  return { contract, contractNo: contract.contractNo || contract.id, customer: contract.name || contract.details?.customer?.fullName || contract.email || 'Unknown customer', startMonth: period.start, endMonth: period.end, originalEndMonth: period.originalEnd, periodLabel: monthLabel(period.start) + ' - ' + monthLabel(period.end), status, totalBags: totals.totalBags, totalKg: totals.totalKg, remainingBags: totals.remainingBags, remainingKg: totals.remainingKg, fulfilledBags, fulfilledKg, completionPct: totals.totalKg > 0 ? Math.round((fulfilledKg / totals.totalKg) * 100) : 0, monthsLeft, baseBags, baseKg, currentBags, currentKg, nextBags: totals.remainingBags > 0 ? Math.max(1, currentBags) : 0, plannedToDateKg, balanceKg, openKg, varieties };
+  return { contract, contractNo: contract.contractNo || contract.id, customer: contract.name || contract.details?.customer?.fullName || contract.email || 'Unknown customer', startMonth: period.start, endMonth: period.end, originalEndMonth: period.originalEnd, periodLabel: monthLabel(period.start) + ' - ' + monthLabel(period.end), status, lifecycleStatus: lifecycleStatusOf(contract), totalBags: totals.totalBags, totalKg: totals.totalKg, remainingBags: totals.remainingBags, remainingKg: totals.remainingKg, fulfilledBags, fulfilledKg, completionPct: totals.totalKg > 0 ? Math.round((fulfilledKg / totals.totalKg) * 100) : 0, monthsLeft, baseBags, baseKg, currentBags, currentKg, nextBags: totals.remainingBags > 0 ? Math.max(1, currentBags) : 0, plannedToDateKg, balanceKg, openKg, varieties };
 };
 const statusMeta: Record<RowStatus, { label: string; className: string }> = {
   on_track: { label: 'On track', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -200,6 +203,14 @@ const statusMeta: Record<RowStatus, { label: string; className: string }> = {
   behind: { label: 'Behind', className: 'bg-amber-50 text-amber-700 border-amber-200' },
   needs_extension: { label: 'Needs extension', className: 'bg-red-50 text-red-700 border-red-200' },
 };
+const lifecycleStatusMeta: Record<ContractLifecycleStatus, { label: string; className: string }> = {
+  pending: { label: 'Pending', className: 'bg-gray-50 text-gray-700 border-gray-200' },
+  active: { label: 'Active', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  completed: { label: 'Completed', className: 'bg-blue-50 text-blue-700 border-blue-200' },
+  cancelled: { label: 'Cancelled', className: 'bg-red-50 text-red-700 border-red-200' },
+  unknown: { label: 'Unknown', className: 'bg-gray-50 text-gray-600 border-gray-200' },
+};
+const displayStatusMeta = (row: ControlRow) => row.lifecycleStatus === 'active' ? statusMeta[row.status] : lifecycleStatusMeta[row.lifecycleStatus];
 const cellClass = (state: State) => { if (state === 'ahead') return 'bg-[#0b5a43] text-white border-[#0b5a43]'; if (state === 'ok') return 'bg-emerald-100 text-emerald-800 border-emerald-200'; if (state === 'partial') return 'bg-amber-50 text-amber-800 border-amber-200'; if (state === 'open') return 'bg-yellow-50 text-yellow-800 border-yellow-200'; if (state === 'due') return 'bg-blue-50 text-blue-800 border-blue-200'; if (state === 'missed') return 'bg-red-50 text-red-700 border-red-200'; return 'bg-gray-50 text-gray-400 border-gray-200'; };
 const cellLabel = (state: State) => { if (state === 'planned') return 'Planned'; if (state === 'ahead') return 'Ahead'; if (state === 'ok') return 'OK'; if (state === 'partial') return 'Partial'; if (state === 'open') return 'Open'; if (state === 'due') return 'Due'; return 'Missed'; };
 const withPlan = (contract: Contract, plan: Plan): Contract => ({ ...contract, details: { ...(contract.details || {}), reservation: { ...reservationOf(contract), controlPlan: plan } } });
@@ -244,7 +255,7 @@ const ContractControlV2: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | RowStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [editBags, setEditBags] = useState('0');
   const [saving, setSaving] = useState(false);
@@ -273,9 +284,9 @@ const ContractControlV2: React.FC = () => {
   };
   useEffect(() => { if (currentUser) loadData(); }, [currentUser]);
 
-  const rows = useMemo(() => contracts.filter((contract) => String(contract.status || '').toLowerCase() === 'active').map((contract) => buildRow(contract, orders)).filter((row): row is ControlRow => Boolean(row)).sort((a, b) => { const priority: Record<RowStatus, number> = { needs_extension: 0, behind: 1, due: 2, ahead: 3, on_track: 4 }; return priority[a.status] - priority[b.status] || b.remainingKg - a.remainingKg; }), [contracts, orders]);
-  const filteredRows = useMemo(() => { const term = search.trim().toLowerCase(); return rows.filter((row) => { if (statusFilter !== 'all' && row.status !== statusFilter) return false; if (!term) return true; return [row.customer, row.contractNo, row.contract.email].some((value) => String(value || '').toLowerCase().includes(term)); }); }, [rows, search, statusFilter]);
-  const summary = useMemo(() => rows.reduce((acc, row) => ({ total: acc.total + 1, attention: acc.attention + (row.status === 'behind' || row.status === 'needs_extension' ? 1 : 0), remainingKg: acc.remainingKg + row.remainingKg, openKg: acc.openKg + row.openKg }), { total: 0, attention: 0, remainingKg: 0, openKg: 0 }), [rows]);
+  const rows = useMemo(() => contracts.map((contract) => buildRow(contract, orders)).filter((row): row is ControlRow => Boolean(row)).sort((a, b) => { const lifecyclePriority: Record<ContractLifecycleStatus, number> = { active: 0, pending: 1, completed: 2, cancelled: 3, unknown: 4 }; const lifecycleDifference = lifecyclePriority[a.lifecycleStatus] - lifecyclePriority[b.lifecycleStatus]; if (lifecycleDifference) return lifecycleDifference; const trackingPriority: Record<RowStatus, number> = { needs_extension: 0, behind: 1, due: 2, ahead: 3, on_track: 4 }; return trackingPriority[a.status] - trackingPriority[b.status] || b.remainingKg - a.remainingKg; }), [contracts, orders]);
+  const filteredRows = useMemo(() => { const term = search.trim().toLowerCase(); const lifecycleFilters: ContractLifecycleStatus[] = ['pending', 'active', 'completed', 'cancelled', 'unknown']; return rows.filter((row) => { if (statusFilter !== 'all') { const isLifecycleFilter = lifecycleFilters.includes(statusFilter as ContractLifecycleStatus); if (isLifecycleFilter ? row.lifecycleStatus !== statusFilter : row.lifecycleStatus !== 'active' || row.status !== statusFilter) return false; } if (!term) return true; return [row.customer, row.contractNo, row.contract.email].some((value) => String(value || '').toLowerCase().includes(term)); }); }, [rows, search, statusFilter]);
+  const summary = useMemo(() => { const activeRows = rows.filter((row) => row.lifecycleStatus === 'active'); return activeRows.reduce((acc, row) => ({ ...acc, attention: acc.attention + (row.status === 'behind' || row.status === 'needs_extension' ? 1 : 0), remainingKg: acc.remainingKg + row.remainingKg, openKg: acc.openKg + row.openKg }), { total: rows.length, active: activeRows.length, attention: 0, remainingKg: 0, openKg: 0 }); }, [rows]);
   const openEdit = (row: ControlRow, variety: VarietyRow, cell: Cell) => { setEditTarget({ contractId: row.contract.id, contractNo: row.contractNo, monthKey: cell.key, monthLabel: cell.label, selectionIndex: variety.selectionIndex, variety: variety.variety, currentBags: cell.expectedBags }); setEditBags(String(cell.expectedBags)); };
   const saveExpected = async () => { if (!editTarget) return; const contract = contracts.find((item) => item.id === editTarget.contractId); if (!contract) return; try { setSaving(true); const next = planWithOverride(planOf(contract), editTarget.monthKey, editTarget.selectionIndex, roundBags(editBags)); await savePlan(contract, next); setEditTarget(null); } catch (err) { alert(err instanceof Error ? err.message : 'Could not save expected bags.'); } finally { setSaving(false); } };
   const extend = async (row: ControlRow) => { try { setExtendingId(row.contract.id); await savePlan(row.contract, extendedPlan(row)); } catch (err) { alert(err instanceof Error ? err.message : 'Could not extend contract.'); } finally { setExtendingId(null); } };
@@ -302,7 +313,7 @@ const ContractControlV2: React.FC = () => {
           </button>
         </div>
         <div className='mt-4 grid min-w-0 gap-3 sm:grid-cols-2 2xl:grid-cols-4'>
-          <div className='rounded-lg border border-white bg-white p-3 shadow-sm'><p className='text-xs uppercase tracking-[0.18em] text-gray-500'>Active</p><p className='mt-1 text-2xl font-bold text-gray-950'>{summary.total}</p></div>
+          <div className='rounded-lg border border-white bg-white p-3 shadow-sm'><p className='text-xs uppercase tracking-[0.18em] text-gray-500'>Contracts</p><p className='mt-1 text-2xl font-bold text-gray-950'>{summary.total}</p><p className='text-xs text-gray-500'>{summary.active} active</p></div>
           <div className='rounded-lg border border-white bg-white p-3 shadow-sm'><p className='text-xs uppercase tracking-[0.18em] text-gray-500'>Need attention</p><p className='mt-1 text-2xl font-bold text-[#d24d2f]'>{summary.attention}</p></div>
           <div className='rounded-lg border border-white bg-white p-3 shadow-sm'><p className='text-xs uppercase tracking-[0.18em] text-gray-500'>Still reserved</p><p className='mt-1 text-2xl font-bold text-gray-950'>{fmtKg(summary.remainingKg)}</p></div>
           <div className='rounded-lg border border-white bg-white p-3 shadow-sm'><p className='text-xs uppercase tracking-[0.18em] text-gray-500'>Orders in progress</p><p className='mt-1 text-2xl font-bold text-gray-950'>{fmtKg(summary.openKg)}</p></div>
@@ -315,13 +326,17 @@ const ContractControlV2: React.FC = () => {
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder='Search by customer, email or contract...' className='h-10 w-full rounded-md border border-gray-200 pl-9 pr-3 text-sm outline-none focus:border-[#174B3D] focus:ring-2 focus:ring-[#174B3D]/10' />
         </label>
         <div className='flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center'>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'all' | RowStatus)} className='h-10 rounded-md border border-gray-200 bg-white px-3 text-sm outline-none focus:border-[#174B3D] focus:ring-2 focus:ring-[#174B3D]/10'>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)} className='h-10 rounded-md border border-gray-200 bg-white px-3 text-sm outline-none focus:border-[#174B3D] focus:ring-2 focus:ring-[#174B3D]/10'>
             <option value='all'>All statuses</option>
-            <option value='needs_extension'>Needs extension</option>
-            <option value='behind'>Behind</option>
-            <option value='due'>Due now</option>
-            <option value='ahead'>Ahead</option>
-            <option value='on_track'>On track</option>
+            <option value='pending'>Pending contracts</option>
+            <option value='active'>Active contracts</option>
+            <option value='completed'>Completed contracts</option>
+            <option value='cancelled'>Cancelled contracts</option>
+            <option value='needs_extension'>Active: Needs extension</option>
+            <option value='behind'>Active: Behind</option>
+            <option value='due'>Active: Due now</option>
+            <option value='ahead'>Active: Ahead</option>
+            <option value='on_track'>Active: On track</option>
           </select>
           <div className='hidden'>
             <button type='button' onClick={() => setViewMode('table')} className={['inline-flex items-center justify-center gap-2 rounded px-3 transition', viewMode === 'table' ? 'bg-[#174B3D] text-white shadow-sm' : 'text-gray-500 hover:text-[#174B3D]'].join(' ')}>
@@ -338,7 +353,7 @@ const ContractControlV2: React.FC = () => {
       </div>
 
       {filteredRows.length === 0 ? (
-        <div className='rounded-lg border border-gray-200 bg-white p-8 text-center text-sm text-gray-500'>No active contracts match this view.</div>
+        <div className='rounded-lg border border-gray-200 bg-white p-8 text-center text-sm text-gray-500'>No contracts match this view.</div>
       ) : viewMode === 'table' ? (
         <section className='overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm'>
           <div className='flex flex-col gap-3 border-b border-gray-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between'>
@@ -347,7 +362,7 @@ const ContractControlV2: React.FC = () => {
               <h4 className='text-base font-bold text-gray-950'>{tableView === 'contracts' ? 'Contracts at a glance' : 'Reserved coffees by contract'}</h4>
             </div>
             <div className='flex flex-col gap-2 sm:flex-row sm:items-center'>
-              <p className='text-xs text-gray-500'>{tableView === 'contracts' ? filteredRows.length + ' active contracts' : filteredRows.reduce((sum, row) => sum + row.varieties.length, 0) + ' coffee lines'}</p>
+              <p className='text-xs text-gray-500'>{tableView === 'contracts' ? filteredRows.length + ' contracts' : filteredRows.reduce((sum, row) => sum + row.varieties.length, 0) + ' coffee lines'}</p>
               <div className='grid h-9 grid-cols-2 rounded-md border border-gray-200 bg-gray-50 p-1 text-xs font-semibold'>
                 <button type='button' onClick={() => setTableView('contracts')} className={['rounded px-3 transition', tableView === 'contracts' ? 'bg-[#174B3D] text-white shadow-sm' : 'text-gray-500 hover:text-[#174B3D]'].join(' ')}>
                   Contracts
@@ -376,8 +391,8 @@ const ContractControlV2: React.FC = () => {
                 </thead>
                 <tbody>
                   {filteredRows.map((row) => {
-                    const meta = statusMeta[row.status];
-                    const isDone = row.remainingBags <= 0 || row.completionPct >= 100;
+                    const meta = displayStatusMeta(row);
+                    const isDone = row.lifecycleStatus === 'completed' || row.remainingBags <= 0 || row.completionPct >= 100;
                     return (
                       <tr key={row.contract.id} className='border-t border-gray-100 odd:bg-white even:bg-[#f7faf7]'>
                         <td className='px-4 py-2 font-semibold text-gray-950'>{row.customer}</td>
@@ -420,7 +435,7 @@ const ContractControlV2: React.FC = () => {
                       {row.varieties.map((variety, varietyIndex) => {
                         const isDone = variety.remainingBags <= 0;
                         const varietyOpenKg = variety.cells.reduce((sum, cell) => sum + cell.openKg, 0);
-                        const note = variety.remainingBags <= 0 ? 'Completed' : varietyOpenKg > 0 ? fmtKg(varietyOpenKg) + ' in open orders' : statusMeta[row.status].label;
+                        const note = variety.remainingBags <= 0 ? 'Completed' : varietyOpenKg > 0 ? fmtKg(varietyOpenKg) + ' in open orders' : displayStatusMeta(row).label;
                         return (
                           <tr key={row.contract.id + '-' + variety.selectionIndex} className={['border-gray-100', varietyIndex === 0 ? 'border-t-2 border-t-[#dbe7df]' : 'border-t', varietyIndex % 2 === 0 ? 'bg-white' : 'bg-[#f7faf7]'].join(' ')}>
                             {varietyIndex === 0 && (
@@ -458,7 +473,7 @@ const ContractControlV2: React.FC = () => {
       ) : (
         <div className='space-y-3'>
           {filteredRows.map((row) => {
-            const meta = statusMeta[row.status];
+            const meta = displayStatusMeta(row);
             return (
               <article key={row.contract.id} className='min-w-0 max-w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm'>
                 <div className='grid min-w-0 gap-4 border-b border-gray-100 p-4 2xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.55fr)_minmax(150px,0.65fr)] 2xl:items-center'>

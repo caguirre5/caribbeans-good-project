@@ -65,7 +65,7 @@ const Header: React.FC<HeaderProp> = () => {
     }, [menuOpen]);
 
     return (
-        <div className="absolute w-full flex justify-between items-center px-4 lg:px-12">
+        <div className="absolute z-30 w-full flex justify-between items-center px-4 lg:px-12">
             <div className="flex  items-center lg:justify-start h-20">
                 {/* Logo header, lateral izquierdo solo en mobil */}
                 <img src={Logo} alt="" className="lg:hidden h-10 cursor-pointer" onClick={() => redirectTo("/")} />
@@ -136,7 +136,7 @@ const Header: React.FC<HeaderProp> = () => {
 
                         {dropdownOpen && (
                             <ul
-                            className="absolute right-0 mt-2 w-48 bg-white border border-gray-200 rounded-md shadow-lg py-1 z-999 text-[#044421]"
+                            className="absolute right-0 mt-2 w-48 bg-white border border-gray-200 rounded-md shadow-lg py-1 z-20 text-[#044421]"
                             role="menu"
                             >
                             <li className="px-4 py-2 hover:bg-gray-100 cursor-pointer" onClick={() => redirectTo("/Portal")}>Portal Home</li>

@@ -49,6 +49,7 @@ type InventoryAccessUser = {
 type InventoryItem = {
   id: string;
   farm: string;
+  region?: string;
   variety: string;
   harvestYear: string;
   process: string;
@@ -159,6 +160,7 @@ type InvoiceLine = {
 type ItemForm = {
   id?: string;
   farm: string;
+  region: string;
   variety: string;
   harvestYear: string;
   process: string;
@@ -172,6 +174,7 @@ type ItemForm = {
 
 const emptyItemForm: ItemForm = {
   farm: "",
+  region: "",
   variety: "",
   harvestYear: "",
   process: "",
@@ -658,6 +661,7 @@ const InventoryManager: React.FC = () => {
       ? items.filter((item) =>
           [
             item.farm,
+            item.region,
             item.variety,
             item.harvestYear,
             item.process,
@@ -707,6 +711,7 @@ const InventoryManager: React.FC = () => {
     setItemForm({
       id: item.id,
       farm: item.farm || "",
+      region: item.region || "",
       variety: item.variety || "",
       harvestYear: item.harvestYear || "",
       process: item.process || "",
@@ -715,7 +720,7 @@ const InventoryManager: React.FC = () => {
       pricePerKg: item.pricePerKg ? String(item.pricePerKg) : "",
       groupNames: item.groupNames || [],
       isActive: item.isActive !== false,
-      availableForSamples: item.availableForSamples !== false,
+      availableForSamples: item.availableForSamples === true,
     });
     setActiveView("variety");
   };
@@ -748,6 +753,7 @@ const InventoryManager: React.FC = () => {
       setSavingItem(true);
       const payload = {
         farm,
+        region: itemForm.region.trim(),
         variety,
         harvestYear: itemForm.harvestYear.trim(),
         process,
@@ -803,7 +809,7 @@ const InventoryManager: React.FC = () => {
   const toggleItemSamples = async (item: InventoryItem) => {
     if (updatingSampleItemIds[item.id]) return;
 
-    const previousAvailableForSamples = item.availableForSamples !== false;
+    const previousAvailableForSamples = item.availableForSamples === true;
     const nextAvailableForSamples = !previousAvailableForSamples;
 
     setUpdatingSampleItemIds((prev) => ({ ...prev, [item.id]: true }));
@@ -1376,7 +1382,7 @@ const InventoryManager: React.FC = () => {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search farm, variety, process or group..."
+            placeholder="Search farm, region, variety, process or group..."
             className="border border-gray-300 px-2 py-1 rounded-md text-sm w-full md:w-80 bg-white"
           />
           <button
@@ -1438,7 +1444,7 @@ const InventoryManager: React.FC = () => {
                                 EXCLUSIVE
                               </span>
                             )}
-                            {item.availableForSamples === false && (
+                            {item.availableForSamples !== true && (
                               <span className="text-[10px] font-semibold px-2 py-[1px] rounded-full bg-red-50 text-red-700 border border-red-200">
                                 NO SAMPLES
                               </span>
@@ -1586,7 +1592,7 @@ const InventoryManager: React.FC = () => {
                         className={[
                           "h-9 px-3 rounded-md text-sm font-medium border inline-flex items-center gap-2 select-none transition-colors",
                           updatingSampleItemIds[item.id] ? "cursor-progress opacity-80" : "cursor-pointer",
-                          item.availableForSamples === false
+                          item.availableForSamples !== true
                             ? "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
                             : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100",
                         ].join(" ")}
@@ -1594,7 +1600,7 @@ const InventoryManager: React.FC = () => {
                       >
                         <input
                           type="checkbox"
-                          checked={item.availableForSamples !== false}
+                          checked={item.availableForSamples === true}
                           onChange={() => toggleItemSamples(item)}
                           disabled={Boolean(updatingSampleItemIds[item.id])}
                           className="h-4 w-4 accent-[#174B3D]"
@@ -1752,6 +1758,16 @@ const InventoryManager: React.FC = () => {
             step="0.01"
             value={itemForm.pricePerKg}
             onChange={(e) => setItemForm((prev) => ({ ...prev, pricePerKg: e.target.value }))}
+            className="mt-1 w-full border border-gray-300 px-3 py-2 rounded-md text-sm bg-white"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label htmlFor="inventory-region" className="text-xs font-semibold text-gray-700">Region</label>
+          <input
+            id="inventory-region"
+            value={itemForm.region}
+            onChange={(e) => setItemForm((prev) => ({ ...prev, region: e.target.value }))}
+            placeholder="Huehuetenango"
             className="mt-1 w-full border border-gray-300 px-3 py-2 rounded-md text-sm bg-white"
           />
         </div>

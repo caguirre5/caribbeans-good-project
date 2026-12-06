@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
+import { OrderCurrentPhoto, orderPhotosEnabled } from "../../components/OrderDispatchPhotos";
 
 type OrderItem = {
   varietyName?: string;
@@ -34,9 +35,14 @@ const currencyFmt = (v: number, c: string) =>
 const statusColors: Record<string, string> = {
   pending: "bg-orange-100 text-orange-700 border-orange-300",
   processing: "bg-blue-100 text-blue-700 border-blue-300",
+  handoff: "bg-indigo-100 text-indigo-700 border-indigo-300",
   completed: "bg-green-100 text-green-700 border-green-300",
   cancelled: "bg-red-100 text-red-700 border-red-300",
 };
+
+const statusLabel = (order: Order) => order.status === "handoff"
+  ? order.deliveryMethod === "pickup" ? "Ready for pickup" : "On the way"
+  : order.status;
 
 // ──────────────────────────────────────────────────────────────
 // Cálculo de totales (idéntico a OrdersList)
@@ -94,7 +100,7 @@ interface OrdersTabProps {
 
 const OrdersTab: React.FC<OrdersTabProps> = ({ orders, loading }) => {
   const [statusFilter, setStatusFilter] = useState<
-    "" | "pending" | "processing" | "completed" | "cancelled"
+    "" | "pending" | "processing" | "handoff" | "completed" | "cancelled"
   >("");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
@@ -132,7 +138,7 @@ const OrdersTab: React.FC<OrdersTabProps> = ({ orders, loading }) => {
               statusColors[o.status] || "bg-gray-100 text-gray-700 border-gray-300"
             }`}
           >
-            {o.status}
+            {statusLabel(o)}
           </span>
         </div>
 
@@ -181,6 +187,8 @@ const OrdersTab: React.FC<OrdersTabProps> = ({ orders, loading }) => {
             </p>
           </div>
         </div>
+
+        {orderPhotosEnabled && <OrderCurrentPhoto key={o.id} orderId={o.id} />}
 
         {/* Items */}
         <div>
@@ -266,6 +274,7 @@ const OrdersTab: React.FC<OrdersTabProps> = ({ orders, loading }) => {
           <option value="">All statuses</option>
           <option value="pending">Pending</option>
           <option value="processing">Processing</option>
+          <option value="handoff">Ready / On the way</option>
           <option value="completed">Completed</option>
           <option value="cancelled">Cancelled</option>
         </select>
@@ -304,7 +313,7 @@ const OrdersTab: React.FC<OrdersTabProps> = ({ orders, loading }) => {
                         "bg-gray-100 text-gray-700 border-gray-300"
                       }`}
                     >
-                      {o.status}
+                      {statusLabel(o)}
                     </span>
                     <div className="font-semibold">
                       {currencyFmt(totals.total, totals.currency)}

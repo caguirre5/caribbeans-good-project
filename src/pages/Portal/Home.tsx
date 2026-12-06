@@ -1,18 +1,18 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import ResourceLibrary from "./ResourceLibrary";
 import CoffeeCharts from "./CoffeeCharts";
 import PlaceOrder from "./PlaceOrder";
 import Portal from "./Portal"; // (si quieres que "home" siga usando el dashboard overview)
 import Dashboard from "./AdminSection/Admin";
 import InventoryManager from "./AdminSection/InventoryManager";
+import Developer from "./Developer";
 
 import Header from "../../components/HeaderControls";
 import Footer from "../../components/Footer";
 import SampleForm from "../../components/SampleForm";
 
 import { useAuth } from "../../contexts/AuthContext";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../../firebase/firebase";
 
 // Icons
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
@@ -25,6 +25,8 @@ import {
   faScrewdriverWrench,
   faUser,
   faWarehouse,
+  faCode,
+  faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import PortalSidebar from "../../components/PortalSidebar";
 import MyOrders from "./Orders";
@@ -40,28 +42,53 @@ type MenuItem = {
 };
 
 const PortalHome: React.FC = () => {
-  const { currentUser } = useAuth();
+  const { userRoles } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<string>("home");
-  const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<string>(() => new URLSearchParams(window.location.search).get("tab") === "my-orders" ? "my-orders" : "home");
+  const isAdmin = userRoles.includes('admin') || userRoles.includes('owner');
+  const isDeveloper = userRoles.includes('developer');
   const [showSampleModal, setShowSampleModal] = useState(false);
+  const [sampleSubmitting, setSampleSubmitting] = useState(false);
+  const sampleDialogRef = useRef<HTMLDivElement>(null);
+  const sampleTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const fetchUserRoles = async () => {
-      if (!currentUser) return;
-      try {
-        const userRef = doc(db, "users", currentUser.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          setIsAdmin(userData?.roles?.includes("admin") || false);
-        }
-      } catch (error) {
-        console.error("Error fetching user roles:", error);
-      }
+    if (!showSampleModal) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    sampleDialogRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      sampleTriggerRef.current?.focus();
     };
-    fetchUserRoles();
-  }, [currentUser]);
+  }, [showSampleModal]);
+
+  const closeSampleModal = () => {
+    if (sampleSubmitting) return;
+    setShowSampleModal(false);
+  };
+
+  const handleSampleDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSampleModal();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(sampleDialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]'
+    ) ?? []).filter((element) => element.getClientRects().length > 0);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first) {
+      event.preventDefault();
+      sampleDialogRef.current?.focus();
+    } else if ((event.shiftKey && (document.activeElement === first || !focusable.includes(document.activeElement as HTMLElement))) || (!event.shiftKey && (document.activeElement === last || !focusable.includes(document.activeElement as HTMLElement)))) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
+
 
   // eventos externos
   useEffect(() => {
@@ -99,6 +126,7 @@ const PortalHome: React.FC = () => {
           { icon: faScrewdriverWrench, id: "admin", title: "Admin", description: "Manage users and contracts.", mode: "tab" as const },
         ]
       : []),
+    ...(isDeveloper ? [{ icon: faCode, id: 'developer', title: 'Developer', description: 'Portal owners.', mode: 'tab' as const }] : []),
   ];
 
   const handleSidebarClick = (item: MenuItem) => {
@@ -126,6 +154,8 @@ const PortalHome: React.FC = () => {
         return isAdmin ? <InventoryManager /> : null;
       case "admin":
         return isAdmin ? <Dashboard /> : null;
+      case 'developer':
+        return isDeveloper ? <Developer /> : null;
       default:
         return <Portal setActiveTab={setActiveTab} />;
     }
@@ -158,6 +188,7 @@ const PortalHome: React.FC = () => {
 
       {/* Botón samples + modal */}
       <button
+        ref={sampleTriggerRef}
         type="button"
         onClick={() => setShowSampleModal(true)}
         className="
@@ -173,21 +204,23 @@ const PortalHome: React.FC = () => {
       </button>
 
       {showSampleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between p-4 border-b">
-              <h3 className="text-lg font-semibold">Request coffee samples</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div ref={sampleDialogRef} role="dialog" aria-modal="true" aria-labelledby="sample-dialog-title" tabIndex={-1} onKeyDown={handleSampleDialogKeyDown} className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-white shadow-2xl outline-none">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+              <h3 id="sample-dialog-title" className="min-w-0 text-base font-semibold text-[#174B3D]">Coffee samples</h3>
               <button
                 type="button"
-                onClick={() => setShowSampleModal(false)}
-                className="text-gray-500 hover:text-gray-700 text-xl leading-none"
+                onClick={closeSampleModal}
+                disabled={sampleSubmitting}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#174B3D] disabled:cursor-wait disabled:opacity-40"
                 aria-label="Close"
+                title={sampleSubmitting ? "Please wait while your request is sent" : "Close"}
               >
-                ×
+                <FontAwesomeIcon icon={faXmark} aria-hidden="true" />
               </button>
             </div>
-            <div className="p-4">
-              <SampleForm />
+            <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
+              <SampleForm onClose={closeSampleModal} onSubmittingChange={setSampleSubmitting} />
             </div>
           </div>
         </div>

@@ -1,0 +1,463 @@
+// awsRoutes.js
+const express = require('express');
+const { s3, ses } = require('../config/awsConfig');
+const multer = require('multer');
+const upload = multer();
+const { v4: uuidv4 } = require('uuid');
+
+const router = express.Router();
+
+//-------------------------------------------------------
+//-------------------- Send Contact request -------------
+// ------------------------------------------------------
+
+router.post('/sendcontact', async (req, res) => {
+  console.log("📩 Nueva solicitud de contacto recibida");
+
+  const { recipientEmail, firstName, lastName, email, message } = req.body;
+
+  if (!recipientEmail || !firstName || !lastName || !email || !message) {
+    return res.status(400).send('Missing required contact fields');
+  }
+
+  const fullMessage = `
+New contact form submission:
+
+Name: ${firstName} ${lastName}
+Email: ${email}
+Message:
+${message}
+`;
+
+ const emailParams = {
+  Source: 'info@caribbeangoods.co.uk',
+  Destination: {
+    ToAddresses: [recipientEmail],
+  },
+  ReplyToAddresses: [email], // <-- responder al cliente directamente
+  Message: {
+    Subject: {
+      Data: `Message from ${firstName} ${lastName}`, // 👈 Más personalizado
+      Charset: 'UTF-8',
+    },
+    Body: {
+      Text: {
+        Data: `
+You have received a new message through the contact form.
+
+Name: ${firstName} ${lastName}
+Email: ${email}
+
+Message:
+${message}
+
+This message was sent from the website contact form.
+        `,
+        Charset: 'UTF-8',
+      },
+    },
+  },
+};
+
+
+  try {
+    const data = await ses.sendEmail(emailParams).promise();
+    console.log('✅ Correo de contacto enviado:', data);
+    res.status(200).send('Contact email sent successfully');
+  } catch (err) {
+    console.error('❌ Error al enviar correo de contacto:', err);
+    res.status(500).send('Error sending contact email');
+  }
+});
+
+
+//-------------- CONTRACTS ----------------------------
+// -----------------------------------------------------
+
+const buildRawEmailDocx = (recipientEmail, clientEmail, fileBuffer) => {
+  const boundary = `----=_Part_${Date.now()}`;
+  const base64Content = fileBuffer.toString('base64');
+
+  const rawEmail = [
+    `From: info@caribbeangoods.co.uk`,
+    `To: ${recipientEmail}`,
+    `Subject: Coffee Supply Agreement (.docx)`,
+    `MIME-Version: 1.0`,
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    ``,
+
+    `--${boundary}`,
+    `Content-Type: text/plain; charset=UTF-8`,
+    `Content-Transfer-Encoding: 7bit`,
+    ``,
+    `Attached is the Coffee Supply Agreement document in .docx format.`,
+    ``,
+    `Cliente: ${clientEmail}`,
+    ``,
+
+    `--${boundary}`,
+    `Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name="CoffeeAgreement.docx"`,
+    `Content-Disposition: attachment; filename="CoffeeAgreement.docx"`,
+    `Content-Transfer-Encoding: base64`,
+    ``,
+    base64Content,
+    ``,
+
+    `--${boundary}--`,
+    ``,
+  ].join('\n');
+
+  return rawEmail;
+};
+
+router.post('/sendcontractdocx', async (req, res) => {
+  console.log("Enviando contrato .docx por correo");
+
+  const { userEmail } = req.body;
+
+  if (!userEmail) {
+    return res.status(400).send('User email is required');
+  }
+
+  const fixedRecipients = [
+    'caguirre.dt@gmail.com',
+    'info@caribbeangoods.co.uk',
+  ];
+
+  const bucketName = 'caribbeangoods-content-s3';
+  const objectKey = 'CoffeeAgreement.docx';
+
+  try {
+    const fileData = await s3.getObject({
+      Bucket: bucketName,
+      Key: objectKey,
+    }).promise();
+
+    const rawDoc = fileData.Body;
+
+    const sendEmailTo = async (recipientEmail) => {
+      const emailParams = {
+        Source: 'info@caribbeangoods.co.uk',
+        Destinations: [recipientEmail],
+        RawMessage: {
+          Data: buildRawEmailDocx(recipientEmail, userEmail, rawDoc),
+        },
+      };
+
+      return ses.sendRawEmail(emailParams).promise();
+    };
+
+    await Promise.all(
+      fixedRecipients.map((email) => sendEmailTo(email))
+    );
+
+    res.status(200).send('Contract .docx sent to fixed recipients');
+  } catch (error) {
+    console.error('Error sending DOCX email:', error);
+    res.status(500).send('Failed to send DOCX to fixed recipients');
+  }
+});
+
+// ----------------------------------------------------------
+// ----------------------------------------------------------
+
+router.put('/upload', async (req, res) => {
+  console.log("Petición realizada");
+  const { fileName, fileContent, user, contentType } = req.body; // Asegúrate de enviar 'user' desde el frontend
+
+  // Obtener extensión segura
+  const extension = fileName.split('.').pop();
+  const userName = `${user.firstName}_${user.lastName}`.replace(/\s+/g, '_');
+  const dateStr = new Date().toISOString().split('T')[0];
+  const newFileName = `${userName}_${dateStr}_${uuidv4()}.${extension}`;
+
+  const buffer = Buffer.from(fileContent.split(',')[1], 'base64'); // decodificar base64 si se envía con prefijo
+
+  const params = {
+    Bucket: "caribbeangoods-content-s3",
+    Key: `contracts/${newFileName}`, // <== guarda en carpeta 'contracts'
+    Body: buffer,
+    ContentType: contentType, // cambia según sea necesario
+  };
+
+  s3.putObject(params, (err, data) => {
+    if (err) {
+      console.error('Error subiendo archivo a S3:', err);
+      res.status(500).send('Error uploading file');
+    } else {
+      res.status(200).send({
+        message: 'File uploaded successfully',
+        fileKey: params.Key, // para construir URL luego
+      });
+    }
+  });
+});
+
+
+// Route to build email
+
+router.post('/sendemail', upload.single('file'), (req, res) => {
+  console.log("Petición realizada para enviar correo con PDF");
+  const { recipientEmail } = req.body;
+  const pdfFile = req.file; // Aquí está el archivo PDF adjunto
+
+  if (!pdfFile) {
+    return res.status(400).send('No PDF file uploaded');
+  }
+
+  // Generar el contenido MIME para enviar el correo con un archivo adjunto
+  const emailParams = {
+    Source: 'info@caribbeangoods.co.uk', // Correo electrónico verificado en Amazon SES
+    Destinations: [recipientEmail], // Correo del destinatario
+    RawMessage: {
+      Data: buildRawEmail(recipientEmail, pdfFile),
+    },
+  };
+
+  // Enviar el correo con el PDF adjunto
+  ses.sendRawEmail(emailParams, (err, data) => {
+    if (err) {
+      console.error('Error enviando correo:', err);
+      res.status(500).send('Error sending email');
+    } else {
+      console.log('Correo enviado:', data);
+      res.status(200).send('Email sent successfully with PDF attachment');
+    }
+  });
+});
+
+// Función para construir el correo electrónico con formato MIME
+const buildRawEmail = (recipientEmail, pdfFile) => {
+  const boundary = `----=_Part_${Date.now()}`;
+  const rawEmail = [
+    `From: info@caribbeangoods.co.uk`,
+    `To: ${recipientEmail}`,
+    `Subject: Your Coffee Supply Agreement`,
+    `MIME-Version: 1.0`,
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    ``,
+    `--${boundary}`,
+    `Content-Type: text/plain; charset=UTF-8`,
+    `Content-Transfer-Encoding: 7bit`,
+    ``,
+    `Attached is your coffee supply agreement.`,
+    ``,
+    `--${boundary}`,
+    `Content-Type: application/pdf; name="signed_contract.pdf"`,
+    `Content-Disposition: attachment; filename="signed_contract.pdf"`,
+    `Content-Transfer-Encoding: base64`,
+    ``,
+    pdfFile.buffer.toString('base64'), // Convierte el archivo PDF en base64
+    ``,
+    `--${boundary}--`,
+    ``,
+  ].join('\n');
+
+  return rawEmail;
+};
+
+
+router.post('/sendalert', async (req, res) => {
+  console.log("Petición realizada para enviar alerta por correo");
+
+  const { recipientEmail, alertMessage } = req.body;
+
+  const emailParams = {
+    Source: 'info@caribbeangoods.co.uk', // Dirección verificada en Amazon SES
+    Destination: {
+      ToAddresses: [recipientEmail], // Destinatarios
+    },
+    Message: {
+      Subject: {
+        Data: 'User has signed up', // Asunto del correo
+        Charset: 'UTF-8',
+      },
+      Body: {
+        Text: {
+          Data: alertMessage, // Cuerpo del correo en texto plano
+          Charset: 'UTF-8',
+        },
+      },
+    },
+  };
+
+  try {
+    const data = await ses.sendEmail(emailParams).promise();
+    console.log('Correo enviado:', data);
+    res.status(200).send('Alert email sent successfully');
+  } catch (err) {
+    console.error('Error enviando correo:', err);
+    res.status(500).send('Error sending alert email');
+  }
+});
+
+
+
+
+router.post('/sendemailwithimage', upload.single('image'), (req, res) => {
+  console.log("Petición realizada para enviar correo con imagen adjunta");
+
+  const { recipientEmail, message } = req.body;
+  const imageFile = req.file;
+
+  if (!imageFile) {
+    return res.status(400).send('No image file uploaded');
+  }
+
+  const boundary = `----Boundary${Date.now()}`;
+  const rawEmail = [
+    `From: info@caribbeangoods.co.uk`,
+    `To: ${recipientEmail}`,
+    `Subject: Mensaje con imagen adjunta`,
+    `MIME-Version: 1.0`,
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    ``,
+    `--${boundary}`,
+    `Content-Type: text/plain; charset=UTF-8`,
+    `Content-Transfer-Encoding: 7bit`,
+    ``,
+    `${message}`,
+    ``,
+    `--${boundary}`,
+    `Content-Type: ${imageFile.mimetype}; name="${imageFile.originalname}"`,
+    `Content-Disposition: attachment; filename="${imageFile.originalname}"`,
+    `Content-Transfer-Encoding: base64`,
+    ``,
+    imageFile.buffer.toString('base64'),
+    ``,
+    `--${boundary}--`,
+  ].join('\n');
+
+  const emailParams = {
+    Source: 'info@caribbeangoods.co.uk',
+    Destinations: [recipientEmail],
+    RawMessage: {
+      Data: Buffer.from(rawEmail).toString('base64'),
+    },
+  };
+
+  ses.sendRawEmail(emailParams, (err, data) => {
+    if (err) {
+      console.error('Error enviando correo con imagen adjunta:', err);
+      res.status(500).send('Error sending email with image');
+    } else {
+      console.log('Correo con imagen adjunta enviado:', data);
+      res.status(200).send('Email with image sent successfully');
+    }
+  });
+});
+
+
+// Nueva ruta para subir el contrato PDF a S3 en la carpeta contracts
+router.post('/uploadcontract', upload.single('file'), (req, res) => {
+  console.log("Subiendo contrato a S3");
+
+  const { fileName } = req.body;
+  const pdfFile = req.file; // Aquí está el archivo PDF adjunto
+
+  if (!pdfFile) {
+    return res.status(400).send('No PDF file uploaded');
+  }
+
+  // Generar un nombre de archivo único usando UUID y mantener la extensión .pdf
+  const uniqueFileName = `contracts/${uuidv4()}_${fileName}`;
+
+  const params = {
+    Bucket: "caribbeangoods-content-s3",
+    Key: uniqueFileName, // Subir en la carpeta contracts con un nombre único
+    Body: pdfFile.buffer,
+    ContentType: 'application/pdf',
+  };
+
+  s3.putObject(params, (err, data) => {
+    if (err) {
+      console.error('Error subiendo archivo a S3:', err);
+      return res.status(500).send('Error uploading file');
+    }
+
+    // Generar la URL del archivo en S3
+    const fileUrl = `https://${params.Bucket}.s3.eu-west-2.amazonaws.com/${uniqueFileName}`;
+
+    // Devolver la URL del archivo en la respuesta
+    res.status(200).json({ fileUrl });
+  });
+});
+
+// Ruta para subir imágenes agrupadas en carpetas por el título de la granja
+router.post('/uploadimages', upload.array('files', 10), (req, res) => {
+  const { farmId } = req.body;
+  const files = req.files;
+
+  if (!files || !farmId) {
+    return res.status(400).send('No images or farm title provided');
+  }
+
+  const folderName = `resourcelibrarygallery/${farmId}`; // Carpeta con el título de la granja
+
+  const uploadPromises = files.map((file) => {
+    const params = {
+      Bucket: 'caribbeangoods-content-s3',
+      Key: `${folderName}/${file.originalname}`, // Nombre del archivo en S3
+      Body: file.buffer,
+      ContentType: file.mimetype,
+    };
+
+    return s3.upload(params).promise();
+  });
+
+  Promise.all(uploadPromises)
+    .then(() => {
+      res.status(200).send('Images uploaded successfully');
+    })
+    .catch((error) => {
+      console.error('Error uploading images:', error);
+      res.status(500).send('Error uploading images');
+    });
+});
+
+// Ruta para eliminar imágenes asociadas a una granja
+router.delete('/deleteimages', async (req, res) => {
+  const { farmId } = req.body;
+
+  if (!farmId) {
+    return res.status(400).send('No farm ID provided');
+  }
+
+  const folderName = `resourcelibrarygallery/${farmId}/`; // Carpeta con el título de la granja
+
+  try {
+    // Primero, listamos todos los objetos dentro de la carpeta
+    const listParams = {
+      Bucket: 'caribbeangoods-content-s3',
+      Prefix: folderName, // Esta es la "carpeta"
+    };
+
+    const listedObjects = await s3.listObjectsV2(listParams).promise();
+
+    if (listedObjects.Contents.length === 0) {
+      // Si no hay imágenes, devolver un 200 con un mensaje indicando que no se encontraron imágenes
+      return res.status(200).send('No images found for the given farm, nothing to delete');
+    }
+
+    // Creamos un array de objetos a eliminar
+    const deleteParams = {
+      Bucket: 'caribbeangoods-content-s3',
+      Delete: { Objects: [] },
+    };
+
+    listedObjects.Contents.forEach(({ Key }) => {
+      deleteParams.Delete.Objects.push({ Key });
+    });
+
+    // Eliminamos todos los objetos
+    await s3.deleteObjects(deleteParams).promise();
+
+    res.status(200).send('Images deleted successfully');
+  } catch (error) {
+    console.error('Error deleting images:', error);
+    res.status(500).send('Error deleting images');
+  }
+});
+
+
+module.exports = router;
