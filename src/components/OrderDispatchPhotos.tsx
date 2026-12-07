@@ -1,8 +1,9 @@
+import Loader from './Loader';
 import { useEffect, useRef, useState } from "react";
 import { getAuth } from "firebase/auth";
 import { doc, getFirestore, onSnapshot } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCamera, faUpload, faXmark, faSpinner, faRotateRight, faExpand } from "@fortawesome/free-solid-svg-icons";
+import { faCamera, faUpload, faXmark, faRotateRight, faExpand } from "@fortawesome/free-solid-svg-icons";
 import { createDispatchPhotoApi, isDispatchPhoto, prepareDispatchPhoto, type DispatchPhoto } from "../utils/orderDispatchPhotos";
 
 export const orderPhotosEnabled = import.meta.env.VITE_ORDER_PHOTOS_ENABLED === "true";
@@ -15,7 +16,6 @@ export const orderPhotoApi = createDispatchPhotoApi({
   },
 });
 export type PhotoDraft = { id: string; cycleId: string; file: File };
-const Spinner = () => <FontAwesomeIcon icon={faSpinner} spin aria-hidden="true" />;
 
 export function OrderPhotoPicker({ value, onChange, disabled, cycleId, onBusy }: {
   value: PhotoDraft | null; onChange: (value: PhotoDraft | null) => void; disabled: boolean;
@@ -55,7 +55,7 @@ export function OrderPhotoPicker({ value, onChange, disabled, cycleId, onBusy }:
           <FontAwesomeIcon icon={option.icon} />{option.label}
           <input className="sr-only" type="file" aria-label={option.label} accept="image/jpeg,image/png,image/webp" capture={option.camera ? "environment" : undefined} disabled={disabled || busy} onChange={event => { void choose(event.target.files?.[0]); event.target.value = ""; }} />
         </label>)}
-      {busy && <span role="status" className="text-xs text-gray-600"><Spinner /> Preparing photo...</span>}
+      {busy && <Loader variant="inline" label="Preparing photo..." />}
     </div>
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
   </section>;
@@ -136,7 +136,7 @@ export function OrderPhotoHistory({ orderId, activePhotoId }: { orderId: string;
   const photos = [...(order?.photos || [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return <section className="mb-6 border-t border-gray-200 pt-4" aria-label="Order photo history">
     <h3 className="mb-3 text-sm font-semibold text-gray-800">Preparation photos</h3>
-    {loading ? <p role="status" className="text-sm text-gray-500"><Spinner /> Loading photos...</p> : <>
+    {loading ? <Loader label="Loading photos..." /> : <>
       {!photos.length && !error && <p className="text-sm text-gray-500">No photos attached.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{photos.map(photo => <article key={photo.id} className="min-w-0 rounded-md border border-gray-200 p-2">
         <PhotoThumbnail photo={photo} />

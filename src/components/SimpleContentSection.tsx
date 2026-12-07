@@ -1,10 +1,11 @@
 import { motion } from "framer-motion";
 import { generateRandomBorderRadius } from "./utilsFunctions";
+import { publicImageProps, type PublicImage } from '../media/publicImage';
 
 interface SimpleContentSectionProps {
     title: string;
     text: string[];
-    image: string;
+    image: PublicImage;
     backgroundColor?: string;
     textColor?: string;
     titleColor?:string;
@@ -53,17 +54,13 @@ const SimpleContentSection: React.FC<SimpleContentSectionProps> = ({
     const orderImage = reverseOrder ? 'order-0' : 'order-2';
     const borderRadiusStyle = generateRandomBorderRadius();
     
-    const CalculatedxValue = reverseOrder ? window.innerWidth : -window.innerWidth;
-
-    console.log((CalculatedxValue))
-
     return (
         <div className="py-20 px-5 lg:px-20 flex flex-col items-center overflow-hidden" style={{ backgroundColor, color: textColor }}>
             <div className="w-full flex flex-col items-center lg:items-start">
                 <motion.div 
                     className="lg:hidden flex justify-center mb-8"
                 >
-                    <img src={image} alt="Coffee beans" className="rounded-lg shadow-lg max-w-full max-h-[50vh] h-auto object-cover" 
+                    <img {...publicImageProps(image, '(min-width: 1024px) 50vw, 100vw')} alt="Coffee beans" className="rounded-lg shadow-lg max-w-full max-h-[50vh] h-auto object-cover"
                         style={{ borderRadius: borderRadiusStyle }} />
                 </motion.div>
                 <h2 className="w-full text-center text-4xl lg:text-7xl mb-8 lg:mb-20 order-1" style={{color:titleColor, fontFamily: 'KingsThing' }}>{title}</h2>
@@ -94,7 +91,7 @@ const SimpleContentSection: React.FC<SimpleContentSectionProps> = ({
                         }}
                         custom={{xValue: reverseOrder ? -100 : 100, delayValue:0.1}}
                     >
-                        <img src={image} alt="Coffee beans" className="max-h-[50vh] rounded-lg shadow-lg max-w-full h-auto object-cover" 
+                        <img {...publicImageProps(image, '(min-width: 1024px) 50vw, 100vw')} alt="Coffee beans" className="max-h-[50vh] rounded-lg shadow-lg max-w-full h-auto object-cover"
                             style={{ borderRadius: borderRadiusStyle }} />
                     </motion.div>
                 </div>

@@ -1,7 +1,8 @@
 import Header from "../../components/HeaderControls";
 import Footer from "../../components/Footer";
 
-import Image from "../../assets/Images/All/EFR06137.jpg"
+import { coffeePortrait as Image } from '../../media/publicImages'
+import { publicImageProps } from '../../media/publicImage'
 
 const Subscribe: React.FC = () => {
 
@@ -12,7 +13,7 @@ const Subscribe: React.FC = () => {
                 className="mt-20  flex-col lg:h-[calc(100vh-5rem)] flex lg:flex-row items-center justify-center overflow-hidden"
             >
                 <div className="lg:flex-1 flex items-center justify-center ">
-                    <img src={Image} alt="" className="w-screen h-[200px] lg:h-full object-cover" />
+                    <img {...publicImageProps(Image, '(min-width: 1024px) 50vw, 100vw', true)} alt="" className="w-screen h-[200px] lg:h-full object-cover" />
                 </div>
                 <div className="flex-1 flex h-screen lg:h-full lg:w-[40%] bg-[#cad4c4] items-center justify-center text-center ">
                         <iframe

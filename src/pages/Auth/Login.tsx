@@ -1,3 +1,4 @@
+import Loader from '../../components/Loader';
 import React, { useState } from 'react';
 import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth, db } from '../../firebase/firebase';
@@ -209,7 +210,7 @@ const Login: React.FC = () => {
             disabled={loading}
             className="w-full py-3 bg-[#174B3D] text-white font-semibold rounded-md hover:bg-[#1E5A49] focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
           >
-            {loading ? 'Logging in...' : 'Continue'}
+            {loading ? <Loader variant="inline" label="Logging in..." /> : 'Continue'}
           </button>
         </form>
         <div className="text-center mt-4 space-y-4">

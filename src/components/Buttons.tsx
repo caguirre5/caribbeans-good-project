@@ -1,6 +1,7 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { faLongArrowRight } from '@fortawesome/free-solid-svg-icons';
-import { To, useNavigate } from 'react-router-dom';
+import { To } from 'react-router-dom';
+import { useSiteNavigate } from '../contexts/SiteNavigationContext';
 
 interface TextWButtonProps {
     text:string,
@@ -24,7 +25,7 @@ interface IconButtonProps {
 
 
 const TextWButton : React.FC<TextWButtonProps> = ({text, order = 0, route='/'}) => {
-    const navigate = useNavigate();
+    const navigate = useSiteNavigate();
     return (
         <div className='main-home-text-w-button-1 cursor-pointer' onClick={()=>{navigate(route)}} style={{order:order}}>
             <p className="text-sm lg:text-base">{text}</p>
@@ -36,7 +37,7 @@ const TextWButton : React.FC<TextWButtonProps> = ({text, order = 0, route='/'}) 
 }
 
 const TextIconButton : React.FC<TextIconButtonProps> = ({text, color="#3f7652", textColor="#fafafa", route='/', blank}) => {
-    const navigate = useNavigate();
+    const navigate = useSiteNavigate();
     return (
         <div style={{
             backgroundColor: color,
@@ -62,13 +63,13 @@ const TextIconButton : React.FC<TextIconButtonProps> = ({text, color="#3f7652", 
             >
                 {text}
             </p>
-            <FontAwesomeIcon style={{color:textColor, alignSelf:'center', marginLeft: 10}} onClick={()=>{navigate(route)}}  icon={faLongArrowRight} />
+            <FontAwesomeIcon style={{color:textColor, alignSelf:'center', marginLeft: 10}} icon={faLongArrowRight} />
         </div>
     )
 }
 
 const IconButton : React.FC<IconButtonProps> = ({color='#cce8e1', route='/'}) => {
-    const navigate = useNavigate();
+    const navigate = useSiteNavigate();
     return (
             <div className='flex items-center cursor-pointer' onClick={()=>{navigate(route)}}>
                 <FontAwesomeIcon  className={`bg-[${color}] rounded-full px-6 py-[2px] w-10 hover:bg-[#3f7652] hover:text-[#FAFAFA]`} icon={faLongArrowRight} />

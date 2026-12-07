@@ -28,7 +28,7 @@ const TeamCarousel: React.FC<TeamCarouselProps> = ({ members }) => {
         {members.slice(currentIndex, currentIndex + membersPerSlide).map((member, index) => (
           <div key={index} className="flex-none p-4 w-full lg:w-1/3">
             <div className="rounded-sm flex flex-col items-center">
-              <img src={member.image} alt={member.name} className="w-full h-[500px] object-cover object-top rounded-lg mb-4" />
+              <img src={member.image} loading="lazy" decoding="async" alt={member.name} className="w-full h-[500px] object-cover object-top rounded-lg mb-4" />
               <h3 className="text-lg font-bold">{member.name}</h3>
               <p className="text-sm">{member.position}</p>
             </div>

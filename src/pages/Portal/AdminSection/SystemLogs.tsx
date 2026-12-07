@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import {
   collection,
@@ -133,7 +134,7 @@ const SystemLogs: React.FC = () => {
           className="px-3 py-2 rounded border border-gray-200 bg-white text-sm font-medium hover:bg-gray-50"
           disabled={loading}
         >
-          {loading ? "Loading..." : "Refresh"}
+          {loading ? <Loader variant="inline" label="Loading..." /> : "Refresh"}
         </button>
       </div>
 
@@ -175,7 +176,7 @@ const SystemLogs: React.FC = () => {
       )}
 
       {loading ? (
-        <p className="text-sm text-gray-500">Loading system logs...</p>
+        <Loader label="Loading system logs..." />
       ) : filteredLogs.length === 0 ? (
         <p className="text-sm text-gray-500">No logs match your filters.</p>
       ) : (

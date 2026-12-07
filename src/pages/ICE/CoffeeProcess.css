@@ -1,13 +1,3 @@
-@font-face {
-    font-family: 'KingsThing';
-    src: url('../../assets/Fonts/kingthings_organica/KingthingsOrganica.ttf') format('truetype');
-  }
-
-@font-face {
-    font-family: 'PoppinsBold';
-    src: url('../../assets/Fonts/Poppins/Poppins-Medium.ttf') format('truetype');
-} 
-
 .page-container-cp{
     background-color: #FBF5EC;
     color: #404E32;

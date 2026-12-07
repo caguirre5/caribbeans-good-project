@@ -1,3 +1,4 @@
+import Loader from '../../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -614,9 +615,7 @@ const ContractControl: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-500">
-        Loading contract control...
-      </div>
+      <Loader label="Loading contract control..." />
     );
   }
 

@@ -1,3 +1,4 @@
+import Loader from '../../components/Loader';
 // src/pages/account/ContractsTab.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -800,7 +801,7 @@ const ContractsTab: React.FC = () => {
 
       <div className="bg-white border rounded-lg">
         {loading ? (
-          <div className="p-6 text-gray-600">Loading…</div>
+          <Loader label="Loading contracts..." />
         ) : filtered.length === 0 ? (
           <div className="p-6 text-gray-600">
             No contracts found for your account.

@@ -1,3 +1,4 @@
+import Loader from '../../components/Loader';
 import React, { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import PortalRoleManager from './AdminSection/PortalRoleManager';
@@ -6,7 +7,7 @@ import type { ManagedPortalRole } from '../../utils/portalRoles';
 const Developer: React.FC = () => {
   const { userRoles, rolesLoading } = useAuth();
   const [role, setRole] = useState<ManagedPortalRole>('owner');
-  if (rolesLoading) return <p className='p-4 text-sm text-gray-500'>Checking permissions...</p>;
+  if (rolesLoading) return <Loader label="Checking permissions..." />;
   if (!userRoles.includes('developer')) return null;
   return (
     <div className='min-w-0 max-w-full px-4 py-5 lg:pr-10'>

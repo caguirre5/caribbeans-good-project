@@ -1,3 +1,4 @@
+import Loader from '../../../../components/Loader';
 // ContractDetail.tsx
 import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -238,7 +239,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({
                   className="px-4 py-2 rounded bg-red-600 text-white hover:bg-red-700 text-sm disabled:opacity-50"
                   disabled={deleting || confirmText !== 'delete permanently'}
                 >
-                  {deleting ? 'Deleting...' : 'Delete'}
+                  {deleting ? <Loader variant="inline" label="Deleting..." /> : 'Delete'}
                 </button>
               </div>
             </motion.div>
@@ -317,7 +318,7 @@ const ContractDetail: React.FC<ContractDetailProps> = ({
                   disabled={!statusConfirmChecked || statusSubmitting}
                   onClick={onStatusConfirm}
                 >
-                  {statusSubmitting ? 'Applying…' : 'Confirm'}
+                  {statusSubmitting ? <Loader variant="inline" label="Applying…" /> : 'Confirm'}
                 </button>
               </div>
             </motion.div>

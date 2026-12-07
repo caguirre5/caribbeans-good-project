@@ -1,3 +1,4 @@
+import Loader from './Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import { jsPDF } from "jspdf";
 import autoTableModule from "jspdf-autotable";
@@ -716,9 +717,7 @@ const GoogleSheetTable: React.FC = () => {
   return (
     <div className="relative mx-auto w-full max-w-[1360px] px-4 pt-2 pb-4">
       {loading && (
-        <div className="w-full rounded-lg border border-[#044421]/10 bg-white p-6 text-center text-sm text-[#044421]/70">
-          Loading availability...
-        </div>
+        <Loader label="Loading availability..." />
       )}
 
       {!loading && error && (
@@ -843,7 +842,7 @@ const GoogleSheetTable: React.FC = () => {
                       className="inline-flex items-center gap-2 rounded-md border border-[#174B3D]/15 bg-white px-3 py-1.5 font-semibold text-[#174B3D] transition hover:bg-[#174B3D]/5 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <FontAwesomeIcon icon={faFilePdf} />
-                      {pdfExporting ? "Preparing..." : "Download PDF"}
+                      {pdfExporting ? <Loader variant="inline" label="Preparing..." /> : "Download PDF"}
                     </button>
                   )}
                   <button
@@ -1088,7 +1087,7 @@ const GoogleSheetTable: React.FC = () => {
                 disabled={pdfExporting || pdfSelectedRows.length === 0}
                 className="h-10 rounded-md bg-[#174B3D] px-4 text-sm font-semibold text-white transition hover:bg-[#0f3a2d] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {pdfExporting ? "Preparing..." : "Generate PDF"}
+                {pdfExporting ? <Loader variant="inline" label="Preparing..." /> : "Generate PDF"}
               </button>
             </div>
           </div>

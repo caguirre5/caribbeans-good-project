@@ -1,3 +1,4 @@
+import Loader from '../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import { User } from "firebase/auth";
 import { db } from "../../firebase/firebase";
@@ -1804,7 +1805,7 @@ return (
               className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 w-auto"
               disabled={loading}
             >
-              {loading ? "Generating..." : "Generate contract"}
+              {loading ? <Loader variant="inline" label="Generating..." /> : "Generate contract"}
             </button>
 
             {message && (

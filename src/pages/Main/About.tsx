@@ -4,10 +4,12 @@ import Footer from "../../components/Footer"
 import Roasters from "../../components/RoastersBusinesses"
 
 //Images
-import image1 from "../../assets/Images/All/2A8A6795.jpg"
+import { aboutCoffee as image1, medina1 as imageCircle1, medina2 as imageCircle2 } from '../../media/publicImages'
+import { publicImageProps } from '../../media/publicImage'
+import DeferredVideo from '../../components/DeferredVideo'
+import videoSrc from '../../assets/optimized/about-video.mp4'
+import videoPoster from '../../assets/optimized/about-poster.jpg'
 
-import imageCircle1 from "../../assets/Images/All/Medina-39.jpg"
-import imageCircle2 from "../../assets/Images/All/Medina-28 - Copy.jpg"
 
 import TeamCarousel from "../../components/TeamCarousel"
 
@@ -16,7 +18,6 @@ import TeamCard from "../../components/TeamCard"
 import { getFirestore, collection, getDocs, query, orderBy } from "firebase/firestore";
 import { useEffect, useState } from "react";
 
-const videoSrc = "https://caribbeangoods-content-s3.s3.eu-west-2.amazonaws.com/images/Corporativa%20Acatenango.mp4";
 
 
 // import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -56,7 +57,7 @@ function About() {
             <Header/>
             <div className="w-full min-h-[100vh] flex flex-col justify-center items-center bg-[#cad4c4] pt-20 pb-24  px-10 lg:px-[25%]">
                 <div className="w-[200px] lg:w-[300px] h-[200px] lg:h-[300px] rounded-full">
-                    <img src={imageCircle2} alt="" className="w-full h-full object-cover rounded-full"/>
+                    <img {...publicImageProps(imageCircle2, '450px', true)} alt="" className="w-full h-full object-cover rounded-full"/>
                 </div>
                 <h1 className="text-[#044421] text-5xl text-center font-light py-10" style={{fontFamily:'KingsThing'}}>About us</h1>
                 <hr className="w-9 bg-[#044421] h-1"/>
@@ -83,14 +84,14 @@ function About() {
             </div>
 
             <div className="w-full overflow-hidden h-[30vh] lg:h-[50vh]" style={{height:'50vh'}}>
-                <img src={image1}
+                <img {...publicImageProps(image1, '100vw')}
                 alt="Landscape"
                 className="w-full h-full object-cover"
                 />
             </div>
             <div className="w-full flex flex-col justify-center items-center bg-[#cad4c4] py-20 px-10 lg:px-[30%]" >
                 <div className="w-[200px] lg:w-[300px] h-[200px] lg:h-[300px] rounded-full">
-                    <img src={imageCircle1} alt="" className="w-full h-full object-cover rounded-full"/>
+                    <img {...publicImageProps(imageCircle1, '450px')} alt="" className="w-full h-full object-cover rounded-full"/>
                 </div>
                 <h1 className="text-[#044421] text-5xl font-light text-center py-10" style={{fontFamily:'KingsThing'}}>Our Story</h1>
                 <hr className="w-9 bg-[#044421] h-1"/>
@@ -131,8 +132,8 @@ function About() {
 
             <Roasters/>
             
-            <div className="w-full h-[640px] overflow-hidden relative pointer-events-none">
-                <video className="w-full h-full object-cover " src={videoSrc} autoPlay muted loop playsInline/>
+            <div className="w-full h-[640px] overflow-hidden relative">
+                <DeferredVideo src={videoSrc} poster={videoPoster}/>
             </div>
             
             <Footer/>

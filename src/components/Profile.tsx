@@ -1,3 +1,4 @@
+import Loader from './Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import Footer from "./Footer";
 import { useAuth } from "../contexts/AuthContext";
@@ -177,9 +178,7 @@ const Profile: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-[#c9d3c0]">
-        <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#044421]" />
-      </div>
+      <Loader label="Loading your profile..." />
     );
   }
 
@@ -554,7 +553,7 @@ const Profile: React.FC = () => {
                 onClick={handleDeleteAccount}
                 disabled={isDeleting}
               >
-                {isDeleting ? "Deleting..." : "Delete account"}
+                {isDeleting ? <Loader variant="inline" label="Deleting..." /> : "Delete account"}
               </button>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import Loader from './Loader';
 import {
   collection,
   doc,
@@ -1835,10 +1836,7 @@ const handleVarietySelect = (value: string) => {
 
               <div className="max-h-72 overflow-y-auto p-2">
                 {isCoffeeOptionsLoading && coffeeOptionsForPicker.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-emerald-100 bg-emerald-50/40 p-4 text-center text-sm text-emerald-800">
-                    <span className="mx-auto mb-2 block h-5 w-5 animate-spin rounded-full border-2 border-emerald-200 border-t-[#174B3D]" />
-                    Loading coffees...
-                  </div>
+                  <Loader label="Loading coffees..." />
                 ) : coffeeOptionsForPicker.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-gray-200 p-4 text-center text-sm text-gray-500">
                     No coffees match your search.
@@ -2480,7 +2478,7 @@ const handleVarietySelect = (value: string) => {
                         className="px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold shadow hover:bg-blue-700 disabled:bg-gray-400 active:scale-[0.99]"
                         disabled={isSubmitting}
                       >
-                        {isSubmitting ? 'Submitting…' : 'Confirm order'}
+                        {isSubmitting ? <Loader variant="inline" label="Submitting…" /> : 'Confirm order'}
                       </button>
                     </div>
                   </div>
@@ -2508,7 +2506,7 @@ const handleVarietySelect = (value: string) => {
                       className="px-4 py-2.5 rounded-xl bg-blue-600 text-white font-semibold shadow hover:bg-blue-700 disabled:bg-gray-400 active:scale-[0.99]"
                       disabled={isSubmitting}
                     >
-                      {isSubmitting ? 'Submitting…' : 'Try again'}
+                      {isSubmitting ? <Loader variant="inline" label="Submitting…" /> : 'Try again'}
                     </button>
                   </>
                 )}

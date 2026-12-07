@@ -1,3 +1,4 @@
+import Loader from '../../../../components/Loader';
 // ContractLoader.tsx
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../../../contexts/AuthContext";
@@ -335,7 +336,7 @@ const ContractLoader: React.FC<ContractLoaderProps> = ({ contractId, contractNo,
         onClick={handleSubmit}
         className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 disabled:opacity-50"
       >
-        {uploading ? 'Uploading…' : contractId ? 'Attach & Activate' : 'Submit Contract'}
+        {uploading ? <Loader variant="inline" label="Uploading..." /> : contractId ? 'Attach & Activate' : 'Submit Contract'}
       </button>
     </div>
   );

@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { portalRolesOf } from '../../../utils/portalRoles';
@@ -396,7 +397,7 @@ const UserList: React.FC = () => {
               title="Add group"
             >
               <FontAwesomeIcon icon={faPlus} />
-              {loadingAction[user.uid]?.add ? "Adding…" : "Add"}
+              {loadingAction[user.uid]?.add ? <Loader variant="inline" label="Adding…" /> : "Add"}
             </button>
           </div>
 
@@ -450,7 +451,7 @@ const UserList: React.FC = () => {
           >
             <FontAwesomeIcon icon={faUserShield} className="text-gray-600" />
             {loadingAction[user.uid]?.role
-              ? "Updating…"
+              ? <Loader variant="inline" label="Updating…" />
               : isRoaster(user)
               ? "Revoke Roaster"
               : "Make Roaster"}
@@ -593,7 +594,7 @@ const UserList: React.FC = () => {
 
       {/* User lists */}
       {loading ? (
-        <p>Loading users...</p>
+        <Loader label="Loading users..." />
       ) : error ? (
         <p>{error}</p>
       ) : activeTab === "active" ? (

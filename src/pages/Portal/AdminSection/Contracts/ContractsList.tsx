@@ -1,3 +1,4 @@
+import Loader from '../../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -1166,7 +1167,7 @@ const ContractsList: React.FC = () => {
     }
   };
 
-  if (loading) return <p>Loading contracts...</p>;
+  if (loading) return <Loader label="Loading contracts..." />;
 
   // ─────────────────────────────
   // VISTA: UPLOAD
@@ -1366,13 +1367,13 @@ const ContractsList: React.FC = () => {
                   : "bg-[#174B3D] text-white hover:bg-[#0f3a2d]",
               ].join(" ")}
             >
-              {companyAccessSaving ? "Saving..." : "Save access"}
+              {companyAccessSaving ? <Loader variant="inline" label="Saving..." /> : "Save access"}
             </button>
           </div>
 
           <div className="mt-4">
             {companiesLoading ? (
-              <p className="text-sm text-gray-500">Loading companies...</p>
+              <Loader label="Loading companies..." />
             ) : companies.length === 0 ? (
               <p className="text-sm text-gray-500">No companies created yet.</p>
             ) : (
@@ -1586,7 +1587,7 @@ const ContractsList: React.FC = () => {
                           title="Send contract status report"
                         >
                           <FontAwesomeIcon icon={faPaperPlane} />
-                          {reportSendingId === selected.id ? "Sending..." : "Send report"}
+                          {reportSendingId === selected.id ? <Loader variant="inline" label="Sending..." /> : "Send report"}
                         </button>
                       )}
                       <span className="text-xs uppercase tracking-wide text-gray-600">View as</span>
@@ -1914,7 +1915,7 @@ const ContractsList: React.FC = () => {
                       onClick={sendContractStatusReport}
                     >
                       <FontAwesomeIcon icon={faPaperPlane} />
-                      {reportSendingId ? "Sending..." : "Send report"}
+                      {reportSendingId ? <Loader variant="inline" label="Sending..." /> : "Send report"}
                     </button>
                   )}
                 </div>
@@ -2097,7 +2098,7 @@ const ContractsList: React.FC = () => {
                     disabled={!dispatchConfirmChecked || dispatchSubmitting}
                     onClick={confirmBatchDispatch}
                   >
-                    {dispatchSubmitting ? "Applying…" : "Confirm dispatch"}
+                    {dispatchSubmitting ? <Loader variant="inline" label="Applying…" /> : "Confirm dispatch"}
                   </button>
                 </div>
               </motion.div>
@@ -2154,7 +2155,7 @@ const ContractsList: React.FC = () => {
                     className="px-4 py-2 rounded bg-red-600 text-white hover:bg-red-700 text-sm disabled:opacity-50"
                     disabled={deleting || confirmText !== "delete permanently"}
                   >
-                    {deleting ? "Deleting..." : "Delete"}
+                    {deleting ? <Loader variant="inline" label="Deleting..." /> : "Delete"}
                   </button>
                 </div>
               </motion.div>
@@ -2233,7 +2234,7 @@ const ContractsList: React.FC = () => {
                     disabled={!statusConfirmChecked || statusSubmitting}
                     onClick={confirmStatusChange}
                   >
-                    {statusSubmitting ? "Applying…" : "Confirm"}
+                    {statusSubmitting ? <Loader variant="inline" label="Applying…" /> : "Confirm"}
                   </button>
                 </div>
               </motion.div>

@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useState } from "react";
 import { useAuth } from '../../../contexts/AuthContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -162,7 +163,7 @@ const Requests: React.FC = () => {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-500">Loading users...</p>
+        <Loader label="Loading users..." />
       ) : error ? (
         <p className="text-sm text-red-600">{error}</p>
       ) : users.length > 0 ? (

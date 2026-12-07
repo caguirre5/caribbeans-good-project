@@ -1,7 +1,8 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, getFirestore, onSnapshot, orderBy, query } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowRotateLeft, faBox, faCheck, faChevronLeft, faChevronRight, faEye, faMagnifyingGlass, faRotate, faSpinner, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { faArrowRotateLeft, faBox, faCheck, faChevronLeft, faChevronRight, faEye, faMagnifyingGlass, faRotate, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { useAuth } from "../../../contexts/AuthContext";
 import { auditErrorMessage, writeAuditLog } from "../../../utils/auditLog";
 import { changeSampleStatus, type SampleRequest, type SampleStatus } from "../../../utils/sampleRequests";
@@ -119,7 +120,7 @@ const Samples: React.FC = () => {
         </div>
         <button type="button" onClick={() => setRefresh((value) => value + 1)} disabled={loading}
           aria-label="Refresh samples" title="Refresh samples" className="h-9 w-9 rounded-md border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-50">
-          <FontAwesomeIcon icon={loading ? faSpinner : faRotate} spin={loading} />
+          {loading ? <Loader variant="inline" showLabel={false} /> : <FontAwesomeIcon icon={faRotate} />}
         </button>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -139,7 +140,7 @@ const Samples: React.FC = () => {
       </div>
       {message && <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{message}</p>}
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-700">{error}</p>}
-      {loading ? <div role="status" className="py-12 text-center text-sm text-gray-500"><FontAwesomeIcon icon={faSpinner} spin className="mr-2" />Loading samples...</div> : !error && (
+      {loading ? <Loader label="Loading samples..." /> : !error && (
         <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
           <div className="max-w-full overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-sm">
@@ -212,7 +213,7 @@ const Samples: React.FC = () => {
           {changeError && <p role="alert" className="mt-3 text-sm text-red-700">{changeError}</p>}
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" disabled={saving} onClick={() => setConfirmation(null)} className="h-10 rounded-md border border-gray-200 px-4 text-sm text-gray-600 disabled:opacity-50">Cancel</button>
-            <button type="button" disabled={saving} onClick={confirmStatusChange} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#174B3D] px-4 text-sm font-semibold text-white disabled:opacity-50"><FontAwesomeIcon icon={saving ? faSpinner : faCheck} spin={saving} />{saving ? "Saving..." : "Confirm"}</button>
+            <button type="button" disabled={saving} onClick={confirmStatusChange} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#174B3D] px-4 text-sm font-semibold text-white disabled:opacity-50">{saving ? <Loader variant="inline" label="Saving..." /> : <><FontAwesomeIcon icon={faCheck} />Confirm</>}</button>
           </div>
         </div>
       </div>}

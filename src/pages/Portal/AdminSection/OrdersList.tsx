@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getFirestore,
@@ -1486,7 +1487,7 @@ if (selectedOrder) {
                   deleteConfirmText !== "delete permanently"
                 }
               >
-                {deleting ? "Deleting..." : "Delete"}
+                {deleting ? <Loader variant="inline" label="Deleting..." /> : "Delete"}
               </button>
             </div>
           </div>
@@ -1567,7 +1568,7 @@ if (selectedOrder) {
 
             {orderPhotosEnabled && statusToApply === "handoff" && <OrderPhotoPicker value={dispatchPhoto} onChange={setDispatchPhoto} disabled={statusSubmitting} onBusy={setPhotoPreparing} cycleId={isDispatchStatus(selectedOrder.status) ? selectedOrder.dispatchCycleId : null} />}
             {selectedOrder.activeDispatchPhotoId && !isDispatchStatus(statusToApply) && <p className="mb-3 text-xs text-amber-800">The previous preparation photo will remain in history, but will no longer belong to the current dispatch.</p>}
-            {statusSubmitting && <p role="status" className="mb-3 text-sm text-[#174B3D]"><span className="mr-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />{statusPhase || "Updating..."}</p>}
+            {statusSubmitting && <Loader variant="inline" className="mb-3 text-sm text-[#174B3D]" label={statusPhase || "Updating..."} />}
 
             {statusError && (
               <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-3 mb-3">
@@ -1600,7 +1601,7 @@ if (selectedOrder) {
                 }
                 onClick={confirmStatusChange}
               >
-                {statusSubmitting ? "Updating…" : "Confirm"}
+                {statusSubmitting ? <Loader variant="inline" label="Updating…" /> : "Confirm"}
               </button>
             </div>
           </div>

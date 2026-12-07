@@ -1,3 +1,4 @@
+import Loader from './Loader';
 import React, { useState } from 'react';
 
 const EmailTestForm: React.FC = () => {
@@ -52,7 +53,7 @@ const EmailTestForm: React.FC = () => {
         disabled={status === 'loading' || !email}
         className="w-full bg-[#174B3D] text-white py-2 px-4 rounded-md hover:bg-[#1E5A49] transition"
       >
-        {status === 'loading' ? 'Sending...' : 'Send Email'}
+        {status === 'loading' ? <Loader variant="inline" label="Sending..." /> : 'Send Email'}
       </button>
 
       {message && (

@@ -1,8 +1,11 @@
+import Loader from '../../components/Loader'
 import Header from "../../components/HeaderControls"
 import Footer from "../../components/Footer"
 import ContactForm from "../../components/ContactForm"
 import SocialMedia from "../../components/SocialMedia"
-import LeafletMapComponent from "../../components/LeafletMapComponent"
+import { lazy, Suspense } from 'react'
+import DeferredSection from '../../components/DeferredSection'
+const LeafletMapComponent = lazy(() => import('../../components/LeafletMapComponent'));
 
 function Contact() {
     return (
@@ -42,7 +45,11 @@ function Contact() {
                         <ContactForm/>
                     </div>
                 </div>
-                    <LeafletMapComponent coordinates={[55.873112266544325, -4.269304354466244]} center={[55.873112266544325, -4.269304354466244]} popupDescription="Caribbean Goods" zoom={15} type="marker"/>
+                <DeferredSection style={{ height: '60vh' }}>
+                    <Suspense fallback={<div style={{ height: '60vh', display: 'grid', alignItems: 'center' }}><Loader label="Loading map..." /></div>}>
+                        <LeafletMapComponent coordinates={[55.873112266544325, -4.269304354466244]} center={[55.873112266544325, -4.269304354466244]} popupDescription="Caribbean Goods" zoom={15} type="marker"/>
+                    </Suspense>
+                </DeferredSection>
                 <div>
 
                 </div>

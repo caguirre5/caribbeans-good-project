@@ -1,3 +1,4 @@
+import Loader from '../../components/Loader';
 // src/pages/account/OrdersTab.tsx
 import React, { useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -283,7 +284,7 @@ const OrdersTab: React.FC<OrdersTabProps> = ({ orders, loading }) => {
       {/* Lista de órdenes */}
       <div className="bg-white border rounded-lg">
         {loading ? (
-          <div className="p-6 text-gray-600">Loading…</div>
+          <Loader label="Loading orders..." />
         ) : filtered.length === 0 ? (
           <div className="p-6 text-gray-600">No orders found.</div>
         ) : (

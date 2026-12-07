@@ -1,8 +1,9 @@
+import Loader from '../../../components/Loader';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { motion, AnimatePresence, Reorder } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPlus, faEye, faUpload, faTimes, faSpinner, faBars , faTrash, faEdit, faCheckCircle } from '@fortawesome/free-solid-svg-icons';
+import { faPlus, faEye, faUpload, faTimes, faBars , faTrash, faEdit, faCheckCircle } from '@fortawesome/free-solid-svg-icons';
 
 
 interface TeamMember {
@@ -262,9 +263,7 @@ const TeamMembersDashboard: React.FC = () => {
             {/* View Members */}
             {activeTab === 'list' && (
                 loading ? (
-                    <div className="flex justify-center items-center">
-                        <FontAwesomeIcon icon={faSpinner} spin size="2x" className="text-blue-600" />
-                    </div>
+                    <Loader label="Loading team..." />
                 ) : (
                     <Reorder.Group
                         axis="y"
@@ -379,7 +378,7 @@ const TeamMembersDashboard: React.FC = () => {
                         className="h-9 px-3 rounded-md text-sm font-medium inline-flex items-center gap-2 border bg-[#174B3D] text-white border-[#174B3D] hover:bg-[#0f3a2d] disabled:opacity-50"
                     >
                         <FontAwesomeIcon icon={faUpload} />
-                        {uploading ? 'Uploading...' : 'Submit'}
+                        {uploading ? <Loader variant="inline" label="Uploading..." /> : 'Submit'}
                     </button>
                     {uploadMessage && (
                         <p className={`text-sm ${uploadMessage.includes('error') ? 'text-red-600' : 'text-green-600'}`}>
@@ -469,8 +468,7 @@ const TeamMembersDashboard: React.FC = () => {
                                 animate={{ opacity: 1 }}
                                 className="flex flex-col justify-center items-center"
                             >
-                                <FontAwesomeIcon icon={faSpinner} spin size="3x" className="text-blue-600 mb-4" />
-                                <p className="text-blue-600 font-medium">Saving changes...</p>
+                                <Loader label="Saving changes..." />
                             </motion.div>
                         )}
 

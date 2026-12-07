@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import {
   getFirestore,
@@ -1150,7 +1151,7 @@ const EventsManager: React.FC = () => {
             ].join(" ")}
           >
             <FontAwesomeIcon icon={faPlus} />
-            <span>{submitting ? "Saving…" : editing ? "Save changes" : "Create draft"}</span>
+            <span>{submitting ? <Loader variant="inline" label="Saving…" /> : editing ? "Save changes" : "Create draft"}</span>
           </button>
         </div>
       </div>
@@ -1292,7 +1293,7 @@ const EventsManager: React.FC = () => {
                     ].join(" ")}
                   >
                     <FontAwesomeIcon icon={faPaperPlane} />
-                    {publishSending ? "Publishing…" : "Publish & send email"}
+                    {publishSending ? <Loader variant="inline" label="Publishing…" /> : "Publish & send email"}
                   </button>
                 </div>
               </div>
@@ -1407,7 +1408,7 @@ const EventsManager: React.FC = () => {
                     ].join(" ")}
                   >
                     <FontAwesomeIcon icon={faBell} />
-                    {reminderSending ? "Sending…" : "Send reminder"}
+                    {reminderSending ? <Loader variant="inline" label="Sending…" /> : "Send reminder"}
                   </button>
                 </div>
               </div>
@@ -1467,7 +1468,7 @@ const EventsManager: React.FC = () => {
                   className="h-10 px-4 rounded-lg bg-red-600 text-white text-sm font-medium
                              hover:bg-red-700 disabled:bg-red-300"
                 >
-                  {deleting ? "Deleting…" : "Delete"}
+                  {deleting ? <Loader variant="inline" label="Deleting…" /> : "Delete"}
                 </button>
               </div>
             </div>

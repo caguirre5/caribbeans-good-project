@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from 'react-leaflet';
@@ -377,9 +378,7 @@ const CoffeeFarmCMSPage: React.FC<CoffeeFarmCMSPageProps> = ({ onAddFarm }) => {
               </div>
             ))}
           </div>
-          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent align-[-0.125em] text-primary motion-reduce:animate-[spin_1.5s_linear_infinite]" role="status">
-            <span className="sr-only">Loading...</span>
-          </div>
+          <Loader label="Creating farm..." />
         </div>
       ) : successMessage ? (
         <div className="text-green-500 mb-4">{successMessage}</div>

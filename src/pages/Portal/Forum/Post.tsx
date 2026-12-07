@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 
@@ -80,7 +81,7 @@ const CreatePostComponent: React.FC = () => {
             disabled={loading}
             className="w-full py-3 bg-indigo-500 text-white font-semibold rounded-md hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {loading ? 'Creating...' : 'Create Post'}
+            {loading ? <Loader variant="inline" label="Creating..." /> : 'Create Post'}
           </button>
         </form>
       </div>

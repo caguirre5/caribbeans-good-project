@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
-import Logo from '../assets/green_logo_icon.png';
-import { To, useNavigate } from 'react-router-dom';
+import { headerLogo as Logo } from '../media/publicImages';
+import { publicImageProps } from '../media/publicImage';
+import { To } from 'react-router-dom';
+import { useSiteNavigate } from '../contexts/SiteNavigationContext';
+import SiteLink from './SiteLink';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBars, faTimes } from '@fortawesome/free-solid-svg-icons';
 import { useAuth } from '../contexts/AuthContext';  // Importa tu contexto de autenticación de Firebase
@@ -15,13 +18,17 @@ const Header: React.FC<HeaderProp> = () => {
     const [dropdownOpen, setDropdownOpen] = useState(false);
 
     const { currentUser } = useAuth(); // Usa useAuth para acceder al usuario autenticado y al estado de carga
-    const navigate = useNavigate();
+    const navigate = useSiteNavigate();
     const dropdownRef = useRef<HTMLDivElement>(null);
 
-    const redirectTo = (route: To) => {
-        navigate(route);
+    const closeMenus = () => {
         setMenuOpen(false); 
         setDropdownOpen(false); 
+    };
+
+    const redirectTo = (route: To) => {
+        closeMenus();
+        navigate(route);
     };
 
     const handleLogin = () => {
@@ -68,8 +75,8 @@ const Header: React.FC<HeaderProp> = () => {
         <div className="absolute z-30 w-full flex justify-between items-center px-4 lg:px-12">
             <div className="flex  items-center lg:justify-start h-20">
                 {/* Logo header, lateral izquierdo solo en mobil */}
-                <img src={Logo} alt="" className="lg:hidden h-10 cursor-pointer" onClick={() => redirectTo("/")} />
-                <img src={Logo} alt="" className="hidden lg:block lg:h-14 cursor-pointer" onClick={() => redirectTo("/")} />
+                <img {...publicImageProps(Logo, '56px')} loading="eager" alt="" className="lg:hidden h-10 w-auto cursor-pointer" onClick={() => redirectTo("/")} />
+                <img {...publicImageProps(Logo, '56px')} loading="eager" alt="" className="hidden lg:block lg:h-14 w-auto cursor-pointer" onClick={() => redirectTo("/")} />
                 {/* Letras solo en desktop */}
                 <p className=" text-xl text-[#044421] font-bold cursor-pointer" onClick={() => redirectTo("/")}>Caribbean Goods</p>
             </div>
@@ -81,11 +88,11 @@ const Header: React.FC<HeaderProp> = () => {
                 />
                 
                 <ul className={`text-[#044421] text-[0.8rem] fixed top-0 right-0 w-4/5 h-full bg-white flex flex-col items-center justify-center transition-transform transform ${menuOpen ? 'translate-x-0' : 'translate-x-full'} lg:static lg:flex-row lg:bg-transparent lg:translate-x-0 lg:h-auto lg:w-auto`}>
-                    <li className="my-5 lg:mr-8 last:mr-0"><a className="font-semibold hover:text-[#e99c18]" href="/Ethos" onClick={() => redirectTo("/Ethos")}>Ethos</a></li>
-                    <li className="my-5 lg:mr-8 last:mr-0"><a className="font-semibold hover:text-[#e99c18]" href="/About" onClick={() => redirectTo("/About")}>About Us</a></li>
-                    <li className="my-5 lg:mr-8 last:mr-0"><a className="font-semibold hover:text-[#e99c18]" href="/Roasters" onClick={() => redirectTo("/Roasters")}>Roasters</a></li>
-                    <li className="my-5 lg:mr-8 last:mr-0"><a className="font-semibold hover:text-[#e99c18]" href="/Contact" onClick={() => redirectTo("/Contact")}>Contact</a></li>
-                    <li className="my-5 lg:mr-8 last:mr-0"><a className="font-semibold hover:text-[#e99c18]" href="/Subscribe" onClick={() => redirectTo("/Subscribe")}>Subscribe</a></li>
+                    <li className="my-5 lg:mr-8 last:mr-0"><SiteLink className="font-semibold hover:text-[#e99c18]" to="/Ethos" onClick={closeMenus}>Ethos</SiteLink></li>
+                    <li className="my-5 lg:mr-8 last:mr-0"><SiteLink className="font-semibold hover:text-[#e99c18]" to="/About" onClick={closeMenus}>About Us</SiteLink></li>
+                    <li className="my-5 lg:mr-8 last:mr-0"><SiteLink className="font-semibold hover:text-[#e99c18]" to="/Roasters" onClick={closeMenus}>Roasters</SiteLink></li>
+                    <li className="my-5 lg:mr-8 last:mr-0"><SiteLink className="font-semibold hover:text-[#e99c18]" to="/Contact" onClick={closeMenus}>Contact</SiteLink></li>
+                    <li className="my-5 lg:mr-8 last:mr-0"><SiteLink className="font-semibold hover:text-[#e99c18]" to="/Subscribe" onClick={closeMenus}>Subscribe</SiteLink></li>
                     {/* <li className="my-5 lg:mr-8 last:mr-0"><a className="font-semibold hover:text-[#e99c18]" href="/ICEHome" onClick={() => redirectTo("/ICEHome")}>ICX</a></li> */}
 
                     {!currentUser ? (

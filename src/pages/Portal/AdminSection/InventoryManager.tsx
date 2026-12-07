@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -11,7 +12,6 @@ import {
   faReceipt,
   faRotate,
   faSave,
-  faSpinner,
   faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 import {
@@ -1401,7 +1401,7 @@ const InventoryManager: React.FC = () => {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-500">Loading inventory...</p>
+        <Loader label="Loading inventory..." />
       ) : filteredItems.length === 0 ? (
         <p className="text-sm text-gray-500 italic">No inventory items found.</p>
       ) : (
@@ -1607,7 +1607,7 @@ const InventoryManager: React.FC = () => {
                         />
                         <span>Samples</span>
                         {updatingSampleItemIds[item.id] && (
-                          <FontAwesomeIcon icon={faSpinner} className="h-3.5 w-3.5 animate-spin" />
+                          <Loader variant="inline" showLabel={false} />
                         )}
                       </label>
                       <button
@@ -1694,7 +1694,7 @@ const InventoryManager: React.FC = () => {
                     disabled={deletingItem}
                     className="h-9 px-3 rounded-md border border-red-600 bg-red-600 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
                   >
-                    {deletingItem ? "Deleting..." : "Delete variety"}
+                    {deletingItem ? <Loader variant="inline" label="Deleting..." /> : "Delete variety"}
                   </button>
                 )}
               </div>
@@ -1862,7 +1862,7 @@ const InventoryManager: React.FC = () => {
           className="h-9 px-3 rounded-md text-sm font-medium inline-flex items-center gap-2 border bg-[#174B3D] text-white border-[#174B3D] hover:bg-[#0f3a2d] disabled:opacity-60"
         >
           <FontAwesomeIcon icon={faSave} />
-          {savingItem ? "Saving..." : itemForm.id ? "Save changes" : "Create variety"}
+          {savingItem ? <Loader variant="inline" label="Saving..." /> : itemForm.id ? "Save changes" : "Create variety"}
         </button>
       </div>
     </div>
@@ -2023,7 +2023,7 @@ const InventoryManager: React.FC = () => {
           className="h-9 px-3 rounded-md text-sm font-medium inline-flex items-center gap-2 border bg-[#174B3D] text-white border-[#174B3D] hover:bg-[#0f3a2d] disabled:opacity-60"
         >
           <FontAwesomeIcon icon={faReceipt} />
-          {savingInvoice ? "Confirming..." : "Confirm invoice"}
+          {savingInvoice ? <Loader variant="inline" label="Confirming..." /> : "Confirm invoice"}
         </button>
       </div>
     </div>
@@ -2142,7 +2142,7 @@ const InventoryManager: React.FC = () => {
             className="h-9 px-3 rounded-md text-sm font-medium inline-flex items-center gap-2 border bg-[#174B3D] text-white border-[#174B3D] hover:bg-[#0f3a2d] disabled:opacity-60"
           >
             <FontAwesomeIcon icon={faSave} />
-            {savingAdjustment ? "Saving..." : "Confirm adjustment"}
+            {savingAdjustment ? <Loader variant="inline" label="Saving..." /> : "Confirm adjustment"}
           </button>
         </div>
       </div>
@@ -2268,7 +2268,7 @@ const InventoryManager: React.FC = () => {
             disabled={sendingTestEmail}
             className="h-9 rounded-md border border-[#174B3D] bg-[#174B3D] px-4 text-sm font-semibold text-white hover:bg-[#0f3a2d] disabled:opacity-60"
           >
-            {sendingTestEmail ? "Sending..." : "Send test email"}
+            {sendingTestEmail ? <Loader variant="inline" label="Sending..." /> : "Send test email"}
           </button>
         </div>
       </form>
@@ -2299,13 +2299,13 @@ const InventoryManager: React.FC = () => {
               disabled={loadingMigration}
               className="h-9 px-3 rounded-md text-sm font-medium border border-amber-300 bg-white text-amber-900 hover:bg-amber-100 disabled:opacity-60"
             >
-              {loadingMigration ? "Loading..." : "Refresh"}
+              {loadingMigration ? <Loader variant="inline" label="Loading..." /> : "Refresh"}
             </button>
           </div>
         </div>
 
         {loadingMigration ? (
-          <p className="text-sm text-gray-500">Loading active contracts...</p>
+          <Loader label="Loading active contracts..." />
         ) : migrationRows.length === 0 ? (
           <div className="rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-600">
             No active contract lines need migration.
@@ -2379,7 +2379,7 @@ const InventoryManager: React.FC = () => {
                             disabled={!selectedItemId || migratingKey === row.key}
                             className="h-9 px-3 rounded-md text-sm font-medium border bg-[#174B3D] text-white border-[#174B3D] hover:bg-[#0f3a2d] disabled:opacity-50"
                           >
-                            {migratingKey === row.key ? "Migrating..." : "Migrate"}
+                            {migratingKey === row.key ? <Loader variant="inline" label="Migrating..." /> : "Migrate"}
                           </button>
                         </td>
                       </tr>
@@ -2405,7 +2405,7 @@ const InventoryManager: React.FC = () => {
               disabled={loadingRepair}
               className="h-9 px-3 rounded-md text-sm font-medium border border-emerald-300 bg-white text-emerald-950 hover:bg-emerald-100 disabled:opacity-60"
             >
-              {loadingRepair ? "Loading..." : "Refresh repairs"}
+              {loadingRepair ? <Loader variant="inline" label="Loading..." /> : "Refresh repairs"}
             </button>
           </div>
         </div>
@@ -2488,7 +2488,7 @@ const InventoryManager: React.FC = () => {
                             disabled={!canRepair || repairingContractId === row.contractId}
                             className="h-9 px-3 rounded-md text-sm font-medium border bg-[#174B3D] text-white border-[#174B3D] hover:bg-[#0f3a2d] disabled:opacity-50"
                           >
-                            {repairingContractId === row.contractId ? "Repairing..." : "Repair"}
+                            {repairingContractId === row.contractId ? <Loader variant="inline" label="Repairing..." /> : "Repair"}
                           </button>
                         </td>
                       </tr>

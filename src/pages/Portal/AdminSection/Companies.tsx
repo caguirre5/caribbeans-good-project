@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -551,7 +552,7 @@ const CompanyManager: React.FC = () => {
             {/* List */}
             <div className="mt-2 rounded-md border border-gray-200 bg-white max-h-56 overflow-auto">
               {usersLoading ? (
-                <div className="p-3 text-sm text-gray-500">Loading users…</div>
+                <Loader label="Loading users..." />
               ) : usersError ? (
                 <div className="p-3 text-sm text-red-600">{usersError}</div>
               ) : filtered.length === 0 ? (
@@ -643,7 +644,7 @@ const CompanyManager: React.FC = () => {
               >
                 <FontAwesomeIcon icon={faUserPlus} />
                 {companyActionLoading[companyId]?.add
-                  ? "Adding…"
+                  ? <Loader variant="inline" label="Adding…" />
                   : selectedUser
                   ? "Add selected"
                   : "Add"}
@@ -672,7 +673,7 @@ const CompanyManager: React.FC = () => {
 
             <div className="mt-2 rounded-md border border-gray-200 bg-white max-h-56 overflow-auto">
               {membersLoading ? (
-                <div className="p-3 text-sm text-gray-500">Loading members…</div>
+                <Loader label="Loading members..." />
               ) : companyMembers.length === 0 ? (
                 <div className="p-3 text-sm text-gray-500 italic">
                   0 members.
@@ -839,7 +840,7 @@ const CompanyManager: React.FC = () => {
             ].join(" ")}
           >
             <FontAwesomeIcon icon={faPlus} />
-            {creatingCompany ? "Creating…" : "Create"}
+            {creatingCompany ? <Loader variant="inline" label="Creating…" /> : "Create"}
           </button>
         </div>
 
@@ -866,7 +867,7 @@ const CompanyManager: React.FC = () => {
 
       {/* Companies list */}
       {loadingCompanies ? (
-        <p className="text-sm text-gray-500">Loading companies…</p>
+        <Loader label="Loading companies..." />
       ) : companiesError ? (
         <p className="text-sm text-red-600">{companiesError}</p>
       ) : companies.length === 0 ? (
@@ -919,7 +920,7 @@ const CompanyManager: React.FC = () => {
                 }
               >
                 {companyActionLoading[companyToRename.id]?.rename
-                  ? "Saving…"
+                  ? <Loader variant="inline" label="Saving…" />
                   : "Confirm"}
               </button>
             </div>
@@ -961,7 +962,7 @@ const CompanyManager: React.FC = () => {
                 disabled={!!companyActionLoading[companyToDelete.id]?.delete}
               >
                 {companyActionLoading[companyToDelete.id]?.delete
-                  ? "Deleting…"
+                  ? <Loader variant="inline" label="Deleting…" />
                   : "Confirm Delete"}
               </button>
             </div>

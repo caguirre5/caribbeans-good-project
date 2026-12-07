@@ -1,4 +1,5 @@
 import './Footer.css'
+import SiteLink from './SiteLink';
 import SocialMedia from './SocialMedia';
 
 function Footer() {
@@ -50,9 +51,9 @@ function Footer() {
                     <p className='mt-4 text-[0.95rem]'>©{new Date().getFullYear()}CaribbeanGoodsLtd</p>
                 </div>
                 <div className='flex flex-col p-0 w-full text-[0.95rem]'>
-                    <a href='/Legal/PrivacyPolicy' className='my-2 underline'>Privacy Policy</a>
-                    <a href='/Legal/IPTerms' className='my-2 underline'>IP Terms and Conditions</a>
-                    <a href='/Legal/SalesTerms' className='my-2 underline'>Sales Terms and Free Shipping</a>
+                    <SiteLink to='/Legal/PrivacyPolicy' className='my-2 underline'>Privacy Policy</SiteLink>
+                    <SiteLink to='/Legal/IPTerms' className='my-2 underline'>IP Terms and Conditions</SiteLink>
+                    <SiteLink to='/Legal/SalesTerms' className='my-2 underline'>Sales Terms and Free Shipping</SiteLink>
                 </div>
             </div>
         </div>

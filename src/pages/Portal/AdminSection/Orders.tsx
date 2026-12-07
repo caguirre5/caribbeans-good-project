@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useState } from "react";
 import { useAuth } from '../../../contexts/AuthContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -101,7 +102,7 @@ const Orders: React.FC = () => {
     }
   };
 
-  if (loading) return <p>Loading contracts...</p>;
+  if (loading) return <Loader label="Loading contracts..." />;
   if (error) return <p>{error}</p>;
 
   return (

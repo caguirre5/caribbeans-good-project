@@ -1,3 +1,4 @@
+import Loader from '../../../../components/Loader';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -296,7 +297,7 @@ const ContractControlV2: React.FC = () => {
     catch (err) { alert(err instanceof Error ? err.message : 'Could not remove added month.'); }
     finally { setRemovingId(null); }
   };
-  if (loading) return <div className='rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-500'>Loading contract control...</div>;
+  if (loading) return <Loader label="Loading contract control..." />;
   if (error) return <div className='rounded-lg border border-red-200 bg-red-50 p-5 text-red-700'>{error}</div>;
 
   return (
@@ -639,7 +640,7 @@ const ContractControlV2: React.FC = () => {
             </div>
             <div className='flex justify-end gap-2 border-t border-gray-100 p-4'>
               <button type='button' onClick={() => setEditTarget(null)} className='h-9 rounded-md border border-gray-200 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50'>Cancel</button>
-              <button type='button' onClick={saveExpected} disabled={saving} className='h-9 rounded-md bg-[#174B3D] px-3 text-sm font-semibold text-white hover:bg-[#0f3a2d] disabled:opacity-60'>{saving ? 'Saving...' : 'Save'}</button>
+              <button type='button' onClick={saveExpected} disabled={saving} className='h-9 rounded-md bg-[#174B3D] px-3 text-sm font-semibold text-white hover:bg-[#0f3a2d] disabled:opacity-60'>{saving ? <Loader variant="inline" label="Saving..." /> : 'Save'}</button>
             </div>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import Loader from '../../components/Loader';
 import React, { useState } from 'react';
 import {
   createUserWithEmailAndPassword,
@@ -301,7 +302,7 @@ const Signup: React.FC = () => {
             disabled={loading}
             className="w-full py-2 px-4 bg-[#174B3D] text-white font-semibold rounded-md hover:bg-[#1E5A49] focus:outline-none focus:ring-2 focus:ring-[#174B3D]"
           >
-            {loading ? 'Signing Up...' : 'Sign Up'}
+            {loading ? <Loader variant="inline" label="Signing up..." /> : 'Sign Up'}
           </button>
         </form>
 

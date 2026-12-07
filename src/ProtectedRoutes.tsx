@@ -1,3 +1,4 @@
+import Loader from './components/Loader';
 import React, { useEffect, useState } from 'react';
 import { Route, Routes, Link } from 'react-router-dom';
 import PortalHome from './pages/Portal/Home';
@@ -48,9 +49,7 @@ const ProtectedRoutes: React.FC = () => {
 
   if (isActive === null) {
     return (
-      <div className="flex items-center justify-center h-screen bg-[#c9d3c0]">
-        <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#044421]"></div>
-      </div>
+      <Loader label="Loading your account..." />
     );
   }
 

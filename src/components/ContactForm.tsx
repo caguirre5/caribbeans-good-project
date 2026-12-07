@@ -1,3 +1,4 @@
+import Loader from './Loader';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 
@@ -81,18 +82,7 @@ function ContactForm() {
       <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-gray-100">Contact Us</h2>
 
       {loading ? (
-        <motion.div
-            className="flex flex-col items-center justify-center text-[#044421]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-        >
-            <motion.div
-            className="w-8 h-8 border-4 border-t-transparent border-[#044421] rounded-full mb-4"
-            animate={{ rotate: 360 }}
-            transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}
-            />
-            <p>Sending your message...</p>
-        </motion.div>
+        <Loader label="Sending your message..." />
     ) : submitted ? (
         <motion.div
           className="text-center text-[#044421]"

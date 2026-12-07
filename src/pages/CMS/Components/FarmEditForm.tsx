@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useState } from 'react';
 interface Detail {
   [key: string]: string;
@@ -233,9 +234,7 @@ const CoffeeFarmCMSEditPage: React.FC<CoffeeFarmCMSPageProps> = ({ onClose, init
       {isLoading ? (
         <div className="text-center">
           <div className="text-lg font-bold mb-4">Updating farm. Please do not close the tab!</div>
-          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent align-[-0.125em] text-primary motion-reduce:animate-[spin_1.5s_linear_infinite]" role="status">
-            <span className="sr-only">Loading...</span>
-          </div>
+          <Loader label="Updating farm..." />
         </div>
       ) : successMessage ? (
         <div className="text-green-500 mb-4">{successMessage}</div>

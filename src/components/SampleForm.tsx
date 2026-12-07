@@ -1,6 +1,7 @@
+import Loader from './Loader';
 import React, { useEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCircleCheck, faCircleExclamation, faSpinner } from "@fortawesome/free-solid-svg-icons";
+import { faCircleCheck, faCircleExclamation } from "@fortawesome/free-solid-svg-icons";
 import { collection, doc, getFirestore } from "firebase/firestore";
 import { useAuth } from "../contexts/AuthContext";
 import { fetchReadableInventoryDocs } from "../utils/inventoryVisibility";
@@ -431,9 +432,9 @@ const SampleForm: React.FC<SampleFormProps> = ({ onClose, onSubmittingChange }) 
         aria-busy={submitting}
         className="mx-auto flex min-h-[320px] w-full max-w-lg flex-col items-center justify-center px-4 py-10 text-center outline-none sm:px-8 sm:py-12"
       >
-        <div className={`mb-6 flex h-16 w-16 shrink-0 items-center justify-center rounded-full ${submitting ? "bg-gray-100 text-[#174B3D]" : "bg-emerald-50 text-emerald-700"}`}>
-          <FontAwesomeIcon icon={submitting ? faSpinner : faCircleCheck} aria-hidden="true" className={`text-3xl ${submitting ? "animate-spin motion-reduce:animate-none" : ""}`} />
-        </div>
+        {submitting ? <Loader className="mb-6" showLabel={false} /> : <div className="mb-6 flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+          <FontAwesomeIcon icon={faCircleCheck} aria-hidden="true" className="text-3xl" />
+        </div>}
         <h2 className="text-xl font-semibold text-[#174B3D] sm:text-2xl">
           {submitting ? "Sending your sample request" : "Sample request received"}
         </h2>

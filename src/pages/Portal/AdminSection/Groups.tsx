@@ -1,3 +1,4 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import {
   getFirestore,
@@ -236,7 +237,7 @@ const GroupsManager: React.FC = () => {
                   className="h-10 px-4 rounded-lg bg-red-600 text-white text-sm font-medium
                              hover:bg-red-700 disabled:bg-red-300"
                 >
-                  {deleting ? "Deleting…" : "Delete"}
+                  {deleting ? <Loader variant="inline" label="Deleting…" /> : "Delete"}
                 </button>
               </div>
             </div>

@@ -1,11 +1,11 @@
 import Header from "../../components/HeaderControls";
 import Footer from "../../components/Footer";
+import SiteLink from '../../components/SiteLink';
 import RoastersBusiness from "../../components/RoastersBusinesses";
 // import CallbackForm from "../Forms/RoastersCallBackForm";
 
-import Image1 from '../../assets/Images/All/Hunbatz-39.jpg';
-import Image2 from '../../assets/Images/All/HAR07078.jpg';
-import Image3 from '../../assets/Images/All/HAR07092.jpg';
+import { roastersFarm as Image1, roastersCoffee1 as Image2, roastersCoffee2 as Image3 } from '../../media/publicImages';
+import { publicImageProps } from '../../media/publicImage';
 
 import { IconButton, TextIconButton } from "../../components/Buttons";
 import { useAuth } from '../../contexts/AuthContext'; // Importa el contexto de autenticación
@@ -85,7 +85,7 @@ const Roasters: React.FC = () => {
             {/* Sección Actualizada */}
             <div className="flex flex-col lg:flex-row lg:min-h-screen">
                 <div className="flex-1 bg-[#044421] h-auto">
-                    <img src={Image2} alt="" className="w-full lg:h-full lg:w-full object-cover" />
+                    <img {...publicImageProps(Image2, '(min-width: 1024px) 50vw, 100vw')} alt="" className="w-full lg:h-full lg:w-full object-cover" />
                 </div>
                 <div className="flex-1 flex flex-col py-20 lg:py-0 justify-center items-center bg-[#044421] text-[#9ed1c4]">
                     <h3 className="px-10 text-2xl lg:text-4xl text-center mb-8" style={{ fontFamily: 'KingsThing' }}>
@@ -104,7 +104,7 @@ const Roasters: React.FC = () => {
                     ) : (
                         // Usuario no autenticado
                         <p className="text-center text-sm ">
-                            <a href="/login" className="text-[#FAFAFA] hover:underline">Login</a> or <a href="/signup" className="text-[#FAFAFA] hover:underline">Sign Up</a> now to get started!
+                            <SiteLink to="/login" className="text-[#FAFAFA] hover:underline">Login</SiteLink> or <SiteLink to="/signup" className="text-[#FAFAFA] hover:underline">Sign Up</SiteLink> now to get started!
                         </p>
                     )}
                 </div>
@@ -112,7 +112,7 @@ const Roasters: React.FC = () => {
 
             <RoastersBusiness />
             <div className="flex-1 bg-[#044421] h-auto lg:h-screen">
-                <img src={Image3} alt="" className="w-full lg:h-full lg:w-full object-cover" />
+                <img {...publicImageProps(Image3, '(min-width: 1024px) 50vw, 100vw')} alt="" className="w-full lg:h-full lg:w-full object-cover" />
             </div>
             <div className="flex flex-col lg:flex-row justify-center items-center py-12 bg-[#c9d3c0]">
                 <div className="lg:w-[30%] lg:mr-10 order-1 flex flex-col justify-center items-center px-8">
@@ -120,7 +120,7 @@ const Roasters: React.FC = () => {
                     <p className="text-[#044421] pb-8">Our team will review the application and respond as soon as we can.</p>
                     <TextIconButton text="Sign Up Now" />
                 </div>
-                <img src={Image1} alt="" className="w-11/12 lg:w-[30%] rounded-full shadow-lg max-w-full h-auto object-cover mt-8 lg:ml-10 lg:order-2 order-0" />
+                <img {...publicImageProps(Image1, '(min-width: 1024px) 30vw, 100vw')} alt="" className="w-11/12 lg:w-[30%] rounded-full shadow-lg max-w-full h-auto object-cover mt-8 lg:ml-10 lg:order-2 order-0" />
             </div>
             {/* <CallbackForm /> */}
             <Footer />

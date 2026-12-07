@@ -46,8 +46,8 @@ jobs:
       - name: Instalar dependencias del lockfile
         run: npm ci --no-audit --no-fund
 
-      - name: Verificar protecciones de publicacion
-        run: node --test tests/frontendDeployment.test.cjs
+      - name: Verificar protecciones de publicacion y rendimiento publico
+        run: node --test tests/frontendDeployment.test.cjs tests/publicPerformance.test.cjs tests/loader.test.cjs tests/loadingScreenBoundary.test.cjs tests/loadingScreenTransition.test.cjs tests/siteNavigation.test.cjs
 
       - name: Verificar configuracion de produccion
         run: node scripts/check-frontend-deployment.mjs environment

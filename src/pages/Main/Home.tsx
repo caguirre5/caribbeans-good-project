@@ -11,38 +11,26 @@ import { faArrowsLeftRight } from '@fortawesome/free-solid-svg-icons';
 import { TextWButton, TextIconButton } from "../../components/Buttons"
 import SocialMedia from "../../components/SocialMedia";
 
-import vector1farmer from '../../assets/Images/Vectors/vector1-farmers.png'
-import vector2farmer from '../../assets/Images/Vectors/vector2-farmers.png'
-import vector3farmer from '../../assets/Images/Vectors/vector3-farmers.png'
+import { farmer1 as vector1farmer, farmer2 as vector2farmer, farmer3 as vector3farmer } from '../../media/publicImages'
 
 import Roasters from "../../components/RoastersBusinesses";
 
-import roaster1 from '../../assets/Images/Vectors/Logo/roasters-fower.png'
-import roaster2 from '../../assets/Images/Vectors/Logo/roasters-thomsons.png'
-import roaster3 from '../../assets/Images/Vectors/Logo/roasters-brew.png'
-import roaster4 from '../../assets/Images/Vectors/Logo/HarmonyLogo.png'
+import { fowerLogo as roaster1, thomsonsLogo as roaster2, brewLogo as roaster3, harmonyLogo as roaster4 } from '../../media/publicImages'
 
-import image1Form from '../../assets/Images/Places/image-form1.jpg'
-import image2Form from '../../assets/Images/All/1.jpg'
+import { homeForm as image1Form, homeFarm as image2Form } from '../../media/publicImages'
 
-import image1 from "../../assets/Images/All/HAR07128.jpg"
-import image2 from "../../assets/Images/All/2A8A7136.jpg"
-import image3 from "../../assets/Images/All/Hunbatz-34.jpg"
-import image5 from '../../assets/Images/All/EFR06137.jpg'
+import { coffeeHarvest as image1, coffeeBags as image2, hunbatz as image3, coffeePortrait as image5 } from '../../media/publicImages'
 
 
-import imageCarousel1 from "../../assets/Images/Carousels/EFR06209.jpg"
-import imageCarousel2 from "../../assets/Images/Carousels/EFR06251.jpg"
-import imageCarousel3 from "../../assets/Images/Carousels/EFR06273.jpg"
-import imageCarousel4 from "../../assets/Images/Carousels/EFR06394.jpg"
+import { carousel1 as imageCarousel1, carousel2 as imageCarousel2, carousel3 as imageCarousel3, carousel4 as imageCarousel4 } from '../../media/publicImages'
 
-import background from "../../assets/Backgrounds/MainHome-WhiteBackground.jpg"
+import { homeHero as background, marcelino } from '../../media/publicImages'
+import { publicImageProps } from '../../media/publicImage'
+import DeferredSection from '../../components/DeferredSection'
 
 // import { fadeInAnimationVariants } from "../../components/variantsGallery"
 
 import './Styles/Home.css'
-import { useEffect, useState } from "react"
-import Loader from "../../components/Loader"
 import ContactForm from "../../components/ContactForm"
 
 //Prefix CalssName:     main-home-
@@ -100,8 +88,6 @@ const fadeInAnimationAppearVariants = {
 }
 
 function Home() {
-    const [loaded, setLoaded] = useState(false);
-    const [isExiting, setIsExiting] = useState(false);
     const isLargeScreen = useMediaQuery('(min-width: 992px)');
 
     const images = [
@@ -142,32 +128,14 @@ function Home() {
           },
       ];
 
-    useEffect(() => {
-    let timer = setTimeout(() => {
-        setIsExiting(true);
-        console.log(isExiting)
-    }, 5000); // Tiempo para mostrar el loader
-    return () => {
-        clearTimeout(timer);
-    };
-    }, []);
-
     return (
         <div className='main-home-container'>
-            {!loaded && 
-            // <div className='bg-white h-screen w-full'>
-                <Loader onExitComplete={() => setLoaded(true)} />
-            // </div>
-            } 
             <Header/>
             <div 
-                className="h-screen bg-cover lg:bg-contain"
-                style={{
-                    backgroundImage: `url(${background})`,
-                    backgroundRepeat:'no-repeat',
-                    backgroundPosition: 'top',
-                }}  
+                className="relative isolate h-screen"
             >
+                <img {...publicImageProps(background, '(min-width: 1024px) 100vw, 180vh', true)} alt="" aria-hidden="true"
+                    className="absolute inset-0 -z-10 w-full h-full object-cover lg:object-contain object-top" />
                 <div className="flex justify-center pt-[10vh]">
                     <p className="text-sm lg:text-base" style={{order:0}}>We are a small scale, ethical coffee importers.</p>
                 </div>
@@ -234,6 +202,7 @@ function Home() {
                     <TextIconButton text="read more" route='/Ethos'/>
                 </div>
                 <div className="cg5-container2">
+                    <img {...publicImageProps(marcelino, '(min-width: 1024px) 60vw, 100vw')} alt="Marcelino" />
                     <p>Marcelino</p>
                 </div>
             </div>
@@ -247,7 +216,7 @@ function Home() {
                     }}
                     custom={0.2}
                 >
-                    <img src={vector1farmer} alt="" />
+                    <img {...publicImageProps(vector1farmer, '150px')} alt="" />
                     <p>We supply green coffee to roasters throughout the UK </p>
                     <TextIconButton text="Read more" route="/Roasters"/>
                 </motion.div>
@@ -260,7 +229,7 @@ function Home() {
                     }}
                     custom={0.4}
                 >
-                    <img src={vector2farmer} alt="" />
+                    <img {...publicImageProps(vector2farmer, '150px')} alt="" />
                     <p>Our coffee really is ethical</p>
                     <TextIconButton text="Find out how" route="/Ethos"/>
                 </motion.div>
@@ -273,7 +242,7 @@ function Home() {
                     }}
                     custom={0.6}
                 >
-                    <img src={vector3farmer} alt="" />
+                    <img {...publicImageProps(vector3farmer, '150px')} alt="" />
                     <p>Get in touch for more information</p>
                     <TextIconButton text="Say hello" route={"/Contact"}/>
                 </motion.div>
@@ -283,7 +252,7 @@ function Home() {
                 <div className="flex flex-col lg:flex-row w-full h-full lg:h-[80vh]">
                     {/* Image Section */}
                     <div className="w-full lg:w-1/2">
-                        <img src={image1Form} className="h-full w-full object-cover" alt="" />
+                        <img {...publicImageProps(image1Form, '(min-width: 1024px) 50vw, 100vw')} className="h-full w-full object-cover" alt="" />
                     </div>
 
                     {/* Form Section */}
@@ -292,6 +261,7 @@ function Home() {
                             {/* <h2 className="text-3xl font-bold mb-2" style={{fontFamily:"KingsThing"}}>Join our Mailing List</h2> */}
                             <div className=" lg:w-[50vw]  lg:h-[80vh] flex justify-center items-center">
                                 <iframe
+                                    loading="lazy"
                                     src="https://7da3f3b2.sibforms.com/serve/MUIFAHc0FAk9PlrxVtU_5X8CO2ao4rhvrNmHfyqaF8MH1WYU7rvf-fNAC9oNtmukp33WJvu3mOWfoCfhKFalK1IBpkSCBFPALCri_jptW43d1TcP9m4Nn4lNU_N3w056J4wwRpXFKWTTW5tskm1YUsimRL-Dh-0IDrXSk0H-hWKyWjyfcHjiW91uQL1zrbpuqqm4XsFiCnJeghtf"
                                     allowFullScreen
                                     style={{
@@ -336,7 +306,7 @@ function Home() {
                     </div>
                     {/* Image Section */}
                     <div className="order-1 lg:order-2 w-full lg:w-1/2">
-                        <img src={image2Form} className="h-full w-full object-cover" alt="" />
+                        <img {...publicImageProps(image2Form, '(min-width: 1024px) 50vw, 100vw')} className="h-full w-full object-cover" alt="" />
                     </div>
                 </div>
             </div>
@@ -373,7 +343,7 @@ function Home() {
                 {/* ------------------ Roasters Bs ---------------------- */}
             </div>
             <Roasters/>
-            <ImageCarousel images={images}/>
+            <DeferredSection style={{ height: '70vh' }}><ImageCarousel images={images}/></DeferredSection>
             <Footer/>
         </div>
     )

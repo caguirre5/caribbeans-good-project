@@ -1,7 +1,8 @@
+import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useState } from 'react';
 import { collection, getFirestore, onSnapshot } from 'firebase/firestore';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faMagnifyingGlass, faSpinner, faUserShield, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faMagnifyingGlass, faUserShield, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useAuth } from '../../../contexts/AuthContext';
 import { auditErrorMessage, writeAuditLog } from '../../../utils/auditLog';
 import { canManagePortalRole, changePortalRole, ManagedPortalRole, portalRolesOf } from '../../../utils/portalRoles';
@@ -75,7 +76,7 @@ const PortalRoleManager: React.FC<{ role: ManagedPortalRole }> = ({ role }) => {
     } finally { setSaving(false); }
   };
 
-  if (rolesLoading) return <p className='p-4 text-sm text-gray-500'>Checking permissions...</p>;
+  if (rolesLoading) return <Loader label="Checking permissions..." />;
   if (!permitted) return <p className='p-4 text-sm text-gray-600'>You do not have permission to manage these roles.</p>;
 
   return (
@@ -102,7 +103,7 @@ const PortalRoleManager: React.FC<{ role: ManagedPortalRole }> = ({ role }) => {
         {message && <p role='status' className='mx-4 mb-3 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800'>{message}</p>}
         {error && !change && <p role='alert' className='mx-4 mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700'>{error}</p>}
       </div>
-      {loading ? <p className='p-4 text-sm text-gray-500'><FontAwesomeIcon icon={faSpinner} spin className='mr-2' />Loading users...</p> : visibleUsers.length === 0 ? <p className='p-4 text-sm text-gray-500'>No users match this view.</p> : (
+      {loading ? <Loader label="Loading users..." /> : visibleUsers.length === 0 ? <p className='p-4 text-sm text-gray-500'>No users match this view.</p> : (
         <ul className='divide-y divide-gray-100'>
           {visibleUsers.map((user) => {
             const assigned = user.roles.includes(role);
@@ -143,7 +144,7 @@ const PortalRoleManager: React.FC<{ role: ManagedPortalRole }> = ({ role }) => {
             </div>
             <div className='flex justify-end gap-2 border-t border-gray-100 p-4'>
               <button type='button' autoFocus disabled={saving} onClick={() => { setChange(null); setError(''); }} className='h-9 rounded-md border border-gray-200 px-3 text-xs font-semibold text-gray-600'>Cancel</button>
-              <button type='button' disabled={saving} onClick={confirm} className='inline-flex h-9 items-center gap-2 rounded-md bg-[#174B3D] px-3 text-xs font-semibold text-white disabled:opacity-60'>{saving && <FontAwesomeIcon icon={faSpinner} spin />}{saving ? 'Saving...' : 'Confirm'}</button>
+              <button type='button' disabled={saving} onClick={confirm} className='inline-flex h-9 items-center gap-2 rounded-md bg-[#174B3D] px-3 text-xs font-semibold text-white disabled:opacity-60'>{saving ? <Loader variant="inline" label="Saving..." /> : 'Confirm'}</button>
             </div>
           </section>
         </div>

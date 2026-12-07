@@ -1,24 +1,3 @@
-@font-face {
-    font-family: 'PoppinsThin';
-    src: url('../../assets/Fonts/Poppins/Poppins-Light.ttf') format('truetype');
-}
-
-@font-face {
-    font-family: 'PoppinsBold';
-    src: url('../../assets/Fonts/Poppins/Poppins-Medium.ttf') format('truetype');
-} 
-
-@font-face {
-    font-family: 'PoppinsReg';
-    src: url('../../assets/Fonts/Poppins/Poppins-Regular.ttf') format('truetype');
-} 
-
-@font-face {
-    font-family: 'KingsThing';
-    src: url('../../assets/Fonts/kingthings_organica/KingthingsOrganica.ttf') format('truetype');
-  }
-  
-
 .page-container-ice{
     background-color: #2D3429;
     overflow-y: hidden;

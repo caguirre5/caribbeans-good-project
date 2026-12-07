@@ -1,3 +1,4 @@
+import Loader from '../../components/Loader';
 // src/pages/Portal/UserHomeDashboard.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../contexts/AuthContext";
@@ -392,9 +393,7 @@ const UserHomeDashboard: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="rounded-[22px] border border-[#044421]/10 bg-white p-8 text-center shadow-sm">
-        <p className="text-sm text-[#044421]/60">Loading your dashboard...</p>
-      </div>
+      <Loader label="Loading your dashboard..." />
     );
   }
 

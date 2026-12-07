@@ -1,3 +1,4 @@
+import Loader from './Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import {
   collection,
@@ -361,7 +362,7 @@ const EventsPanel: React.FC<Props> = ({
             <p className="text-xs text-red-700/80 mt-1 break-words">{errorMsg}</p>
           </div>
         ) : loading ? (
-          <div className="text-sm text-gray-500 italic">Loading…</div>
+          <Loader label="Loading events..." />
         ) : computed.top.length === 0 ? (
           <div className="rounded-xl border border-[#044421]/10 bg-[#f6faf7] p-3">
             <p className="text-sm font-semibold text-[#044421]">No upcoming events</p>
