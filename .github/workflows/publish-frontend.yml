@@ -1,0 +1,160 @@
+name: Publicar frontend en AWS
+run-name: "${{ inputs.publicar && 'Publicar' || 'Verificar' }} frontend (${{ github.ref_name }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: Publicar en produccion (desmarcado solo verifica el build)
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_ORDER_PHOTOS_ENABLED: 'true'
+    steps:
+      - name: Permitir solamente la rama main
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo '::error::Ejecuta este workflow desde la rama main.'
+            exit 1
+          fi
+
+      - name: Obtener codigo
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Instalar dependencias del lockfile
+        run: npm ci --no-audit --no-fund
+
+      - name: Verificar protecciones de publicacion
+        run: node --test tests/frontendDeployment.test.cjs
+
+      - name: Verificar configuracion de produccion
+        run: node scripts/check-frontend-deployment.mjs environment
+
+      - name: Compilar frontend
+        run: npm run build
+
+      - name: Validar archivos publicables
+        run: node scripts/check-frontend-deployment.mjs output
+
+      - name: Preparar build para publicacion
+        if: ${{ inputs.publicar }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+      - name: Resultado de verificacion
+        if: ${{ !inputs.publicar }}
+        run: echo 'Build verificado. No se accedio a AWS ni se publico ningun archivo.' >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: build
+    if: ${{ inputs.publicar && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: eu-west-2
+      S3_BUCKET: caribbeangoods-frontend
+      CLOUDFRONT_DISTRIBUTION_ID: E2SJWY5B8C43JB
+      AWS_PAGER: ''
+    steps:
+      - name: Obtener verificaciones de la misma version
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+
+      - name: Recuperar el build verificado
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-${{ github.sha }}
+          path: dist/
+
+      - name: Volver a validar los archivos antes de autenticar
+        run: node scripts/check-frontend-deployment.mjs output
+
+      - name: Autenticar con AWS mediante OIDC
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::932727319847:role/GitHubActionsCaribbeanGoodsFrontend
+          aws-region: ${{ env.AWS_REGION }}
+          allowed-account-ids: '932727319847'
+          role-session-name: GitHubFrontend-${{ github.run_id }}
+          role-duration-seconds: 1800
+          unset-current-credentials: true
+
+      - name: Subir assets sin eliminar versiones anteriores
+        run: >-
+          aws s3 sync dist/assets/ "s3://$S3_BUCKET/assets/"
+          --cache-control 'public,max-age=31536000,immutable'
+          --no-follow-symlinks --only-show-errors
+
+      - name: Subir otros archivos publicos
+        run: >-
+          aws s3 sync dist/ "s3://$S3_BUCKET/"
+          --exclude 'assets/*' --exclude 'index.html'
+          --cache-control 'no-cache'
+          --no-follow-symlinks --only-show-errors
+
+      - name: Publicar index.html al final
+        run: >-
+          aws s3 cp dist/index.html "s3://$S3_BUCKET/index.html"
+          --content-type 'text/html; charset=utf-8'
+          --cache-control 'no-cache,max-age=0,must-revalidate'
+          --only-show-errors
+
+      - name: Actualizar cache de CloudFront
+        shell: bash
+        run: |
+          invalidation_id=$(aws cloudfront create-invalidation \
+            --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --paths '/*' --query 'Invalidation.Id' --output text)
+          aws cloudfront wait invalidation-completed \
+            --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --id "$invalidation_id"
+
+      - name: Comprobar la version publicada y las rutas internas
+        shell: bash
+        run: |
+          for host in caribbeangoods.co.uk www.caribbeangoods.co.uk; do
+            for route in / /Portal /MyOrders; do
+              curl --fail --silent --show-error --retry 3 --retry-delay 5 \
+                "https://$host$route" --output "$RUNNER_TEMP/published-index.html"
+              cmp dist/index.html "$RUNNER_TEMP/published-index.html"
+            done
+          done
+
+      - name: Resultado
+        run: echo 'Frontend publicado y comprobado. Backend y DNS sin cambios.' >> "$GITHUB_STEP_SUMMARY"
