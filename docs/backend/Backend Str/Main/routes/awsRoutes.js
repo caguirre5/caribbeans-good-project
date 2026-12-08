@@ -194,6 +194,47 @@ router.put('/upload', async (req, res) => {
 });
 
 
+// Guardar exclusivamente el catalogo de farms, sin modificar la subida de contratos.
+router.put('/uploadfarms', async (req, res) => {
+  const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) return res.status(401).send('Please sign in to save farms.');
+
+  try {
+    const admin = require('firebase-admin');
+    const decoded = await admin.auth().verifyIdToken(token, true);
+    const snapshot = await admin.firestore().collection('users').doc(decoded.uid).get();
+    const user = snapshot.data();
+    if (!snapshot.exists || user.isActive === false || !Array.isArray(user.roles) || !user.roles.includes('admin')) {
+      return res.status(403).send('Only active administrators can save farms.');
+    }
+  } catch (error) {
+    console.error('Error verifying farm administrator:', error);
+    return res.status(401).send('Could not verify your session. Please sign in again.');
+  }
+
+  let catalog;
+  try {
+    catalog = JSON.parse(req.body?.fileContent);
+    if (!catalog || !Array.isArray(catalog.farms)) throw new Error('Missing farms array');
+  } catch (error) {
+    return res.status(400).send('A valid farm catalog is required.');
+  }
+
+  try {
+    await s3.putObject({
+      Bucket: 'caribbeangoods-content-s3',
+      Key: 'file1.json',
+      Body: JSON.stringify(catalog),
+      ContentType: 'application/json',
+      CacheControl: 'no-cache',
+    }).promise();
+    return res.status(200).json({ message: 'Farm catalog saved successfully.' });
+  } catch (error) {
+    console.error('Error saving farm catalog:', error);
+    return res.status(500).send('Could not save the farm catalog. Please try again.');
+  }
+});
+
 // Route to build email
 
 router.post('/sendemail', upload.single('file'), (req, res) => {

@@ -1,4 +1,5 @@
 import Loader from '../../../components/Loader';
+import { saveFarmCatalog } from '../../../utils/farmCatalog';
 import React, { useState } from 'react';
 interface Detail {
   [key: string]: string;
@@ -51,6 +52,7 @@ const CoffeeFarmCMSEditPage: React.FC<CoffeeFarmCMSPageProps> = ({ onClose, init
     Boolean(initialData?.videoUrls && initialData.videoUrls.length > 0)
   );  
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>, index?: number) => {
@@ -159,6 +161,7 @@ const CoffeeFarmCMSEditPage: React.FC<CoffeeFarmCMSPageProps> = ({ onClose, init
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage(null);
   
     // Validar campos requeridos
     if (!formData.title) {
@@ -181,9 +184,12 @@ const CoffeeFarmCMSEditPage: React.FC<CoffeeFarmCMSPageProps> = ({ onClose, init
     try {
       // Llamada a la API para obtener el JSON actual
       const response = await fetch(
-        'https://9r9f3lx5u4.execute-api.eu-west-2.amazonaws.com/dev/caribbeangoods-content-s3/file1.json'
+        'https://9r9f3lx5u4.execute-api.eu-west-2.amazonaws.com/dev/caribbeangoods-content-s3/file1.json',
+        { cache: 'no-store' }
       );
+      if (!response.ok) throw new Error('Could not load the farm catalog. Please try again.');
       const data = await response.json();
+      if (!Array.isArray(data.farms)) throw new Error('The farm catalog has an invalid format.');
   
       // Encontrar y actualizar la granja existente
       const farmIndex = data.farms.findIndex((farm: CoffeeFarmFormState) => farm.id === formData.id);
@@ -191,32 +197,17 @@ const CoffeeFarmCMSEditPage: React.FC<CoffeeFarmCMSPageProps> = ({ onClose, init
         data.farms[farmIndex] = { ...formData }; // Actualizar con los nuevos datos
         console.log("match", data.farms[farmIndex])
       } else {
-        console.error('Farm not found');
-        return;
+        throw new Error('Farm not found. Refresh the library before trying again.');
       }
   
       // Guardar el JSON actualizado en el servidor
-      const putResponse = await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}/resourcelibray/upload`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          fileName: 'file1.json',
-          fileContent: JSON.stringify(data),
-        }),
-      });
-  
-      if (putResponse.ok) {
-        console.log('Farm updated successfully!');
-        onUpdateFarm(formData);
-        setSuccessMessage('Farm updated successfully!');
-        onClose();
-      } else {
-        console.error('Failed to update the farm.');
-      }
+      await saveFarmCatalog(data);
+      onUpdateFarm(formData);
+      setSuccessMessage('Farm updated successfully!');
+      onClose();
     } catch (error) {
       console.error('Error updating farm:', error);
+      setErrorMessage(error instanceof Error ? error.message : 'Could not update the farm. Please try again.');
     } finally {
       setIsLoading(false); // Detener la carga
     }
@@ -231,6 +222,7 @@ const CoffeeFarmCMSEditPage: React.FC<CoffeeFarmCMSPageProps> = ({ onClose, init
 
   return (
     <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="max-w-4xl mx-auto p-5">
+      {errorMessage && <div role="alert" className="text-red-700 mb-4">{errorMessage}</div>}
       {isLoading ? (
         <div className="text-center">
           <div className="text-lg font-bold mb-4">Updating farm. Please do not close the tab!</div>

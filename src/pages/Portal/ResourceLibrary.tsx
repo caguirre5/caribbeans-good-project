@@ -12,6 +12,7 @@ import { useAuth } from '../../contexts/AuthContext';  // Importa tu contexto de
 import { doc, getDoc } from 'firebase/firestore'; // Importa Firestore
 import { db } from '../../firebase/firebase';
 import CoffeeFarmCMSEditPage from '../CMS/Components/FarmEditForm';
+import { saveFarmCatalog } from '../../utils/farmCatalog';
 
 interface Detail {
   [key: string]: string;
@@ -88,6 +89,7 @@ const ResourceLibrary: React.FC<ResourceLibraryProps> = ({ setActiveTab }) => {
   const [showModal, setShowModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   
   const {currentUser} = useAuth();
   const [isAdmin, setIsAdmin] = useState(false);; // Controla si el usuario es administrador
@@ -152,44 +154,34 @@ const ResourceLibrary: React.FC<ResourceLibraryProps> = ({ setActiveTab }) => {
     setTimeout(() => setSuccessMessage(null), 3000); // Limpia el mensaje después de 3 segundos
   };  
 
-  const handleDeleteFarm = async (farmTitle: string, farmId: string) => {
+  const handleDeleteFarm = async (farmId: string) => {
+    setErrorMessage(null);
     try {
-      // Eliminar imágenes en S3
-      await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}/resourcelibray/deleteimages`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ farmId }),
-      });
-  
-      // Eliminar la granja del frontend y el archivo JSON
-      const updatedData = data.filter(farm => farm.title !== farmTitle);
-      setData(updatedData);
-  
-      const response = await fetch(`https://9r9f3lx5u4.execute-api.eu-west-2.amazonaws.com/dev/caribbeangoods-content-s3/file1.json`);
+      const response = await fetch('https://9r9f3lx5u4.execute-api.eu-west-2.amazonaws.com/dev/caribbeangoods-content-s3/file1.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not load the farm catalog. Please try again.');
       const dataJson = await response.json();
-  
+      if (!Array.isArray(dataJson.farms)) throw new Error('The farm catalog has an invalid format.');
+      const updatedData = dataJson.farms.filter((farm: DataFarm) => farm.id !== farmId);
       dataJson.farms = updatedData;
-  
-      const putResponse = await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}/resourcelibray/upload`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          fileName: 'file1.json',
-          fileContent: JSON.stringify(dataJson),
-        }),
-      });
-  
-      if (putResponse.ok) {
-        console.log('Farm deleted successfully!');
-      } else {
-        console.error('Failed to delete the farm.');
+
+      // Confirmar el catalogo antes de quitar la farm y sus imagenes.
+      await saveFarmCatalog(dataJson);
+      setData(updatedData);
+
+      try {
+        const deleteResponse = await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}/resourcelibray/deleteimages`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ farmId }),
+        });
+        if (!deleteResponse.ok) throw new Error('Image deletion failed');
+      } catch (error) {
+        console.error('Error deleting farm images:', error);
+        setErrorMessage('Farm removed, but its images could not be deleted.');
       }
     } catch (error) {
       console.error('Error deleting farm:', error);
+      setErrorMessage(error instanceof Error ? error.message : 'Could not delete the farm. Please try again.');
     }
   };
   
@@ -238,6 +230,7 @@ const ResourceLibrary: React.FC<ResourceLibraryProps> = ({ setActiveTab }) => {
       <br />
       <p className='w-[80%] lg:w-[500px] text-sm'>This is a brand new set up for us and we are keen to please, if you have a good suggestion to add to this space or some feedback you think we should know we would really appreciate your input.</p>
       {successMessage && <div className="text-green-500 mb-4">{successMessage}</div>}
+      {errorMessage && <div role="alert" className="text-red-700 mb-4">{errorMessage}</div>}
       
       <div className="mt-12 grid grid-cols-2 lg:grid-cols-3 lg:gap-8 w-full max-w-5xl">
         {data.map((farm, index) => (
@@ -247,7 +240,7 @@ const ResourceLibrary: React.FC<ResourceLibraryProps> = ({ setActiveTab }) => {
             color={farm.color} 
             prefix={farm.prefix}
             onClick={() => setSelectedFarm(farm)}
-            onDelete={() => handleDeleteFarm(farm.title, farm.id)}
+            onDelete={() => handleDeleteFarm(farm.id)}
             onEdit={() => handleEditFarm(farm)} // Añade esto
             isAdmin={isAdmin}
           />
