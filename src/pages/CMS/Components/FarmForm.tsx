@@ -2,7 +2,8 @@ import Loader from '../../../components/Loader';
 import { saveFarmCatalog } from '../../../utils/farmCatalog';
 import React, { useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Popup, useMapEvents } from 'react-leaflet';
+import MapBaseLayer from '../../../components/MapBaseLayer';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -529,10 +530,7 @@ const CoffeeFarmCMSPage: React.FC<CoffeeFarmCMSPageProps> = ({ onAddFarm }) => {
               style={{ height: '60vh', width: '100%' }}
               scrollWheelZoom={false}
             >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url='https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-              />
+              <MapBaseLayer />
               <MapClickHandler onMapClick={handleMapClick} />
               {markerPositions.map((position, index) => (
                 <Marker key={index} position={position}>

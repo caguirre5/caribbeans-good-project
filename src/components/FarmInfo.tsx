@@ -1,5 +1,8 @@
-import React, {useEffect, useState} from 'react';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import React, {useEffect, useMemo, useState} from 'react';
+import { MapContainer, Marker, Popup } from 'react-leaflet';
+import MapBaseLayer from './MapBaseLayer';
+import FarmMapFocus from './FarmMapFocus';
+import { getValidFarmCoordinates } from '../utils/farmMap';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -69,6 +72,7 @@ const extractYouTubeVideoIds = (urls: string[] | undefined): string[] => {
 const FarmInfo: React.FC<FarmInfoProps> = ({ data, setActive }) => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const videoIds = extractYouTubeVideoIds(data.videoUrls);
+  const mapCoordinates = useMemo(() => getValidFarmCoordinates(data.coordinates), [data.coordinates]);
 
   // const downloadImage = async (url: string, name: string) => {
   //   const response = await fetch(url);
@@ -113,16 +117,15 @@ const FarmInfo: React.FC<FarmInfoProps> = ({ data, setActive }) => {
           </div>
           <div className="mt-6 relative z-0">
             <MapContainer
+              key={data.id}
               center={[15.877539, -90.368891]}
               zoom={7}
               style={{ height: '60vh', width: '100%'  }}
               scrollWheelZoom={false}
             >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url='https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-              />
-              {data.coordinates.map((coord, index) => (
+              <MapBaseLayer />
+              <FarmMapFocus coordinates={mapCoordinates} />
+              {mapCoordinates.map((coord, index) => (
                 <Marker key={index} position={coord} icon={customIcon}>
                   <Popup>{data.title}</Popup>
                 </Marker>
@@ -186,9 +189,9 @@ const FarmInfo: React.FC<FarmInfoProps> = ({ data, setActive }) => {
 
       <hr className='my-8'/>
 
-      <div className="my-6">
-        <SatelliteMaps coordinates={data.coordinates[0]} />
-      </div>
+      {mapCoordinates.length > 0 && <div className="my-6">
+        <SatelliteMaps coordinates={mapCoordinates[0]} />
+      </div>}
 
       <hr className='my-8'/>
 

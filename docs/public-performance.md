@@ -107,10 +107,32 @@ not measure all route downloads or browser Core Web Vitals. Media savings depend
 on viewport width and pixel density; all responsive variants are not downloaded
 at once. Gzip/Brotli values are local compression comparisons, not network traces.
 
-## Separate Existing Issue
+## Map Base Layer
 
-The Contact map provider currently returns tiles marked "API KEY REQUIRED".
-This was reproduced on the existing production website as well as the local
-preview. Only the map's loading time was changed here, not its provider or URL.
-Fixing that integration and measuring Lighthouse/Core Web Vitals remain separate
-follow-up work. No real orders, emails or form submissions were used for testing.
+The former CARTO endpoint returned tiles marked "API KEY REQUIRED". Contact,
+farm details, farm creation and the coordinate-picker component now share
+`MapBaseLayer.tsx`, which uses the standard OpenStreetMap HTTPS tile endpoint.
+Markers, coordinates and map interactions are unchanged; NASA satellite layers
+are independent and remain untouched. No backend change, API key or subscription
+was added.
+
+Farm detail maps initially show Guatemala, then focus their valid coordinates
+once the map is ready and visible: a 500 ms pause followed by a 1.8-second
+Leaflet flight. Multiple points share a padded frame capped at zoom 12; a single
+point centers at zoom 12. Reduced-motion users get an unanimated fit instead.
+Pointer, wheel, keyboard or drag interaction cancels the automatic focus. Timers
+and observers are released on unmount, and hidden tabs do not start a flight.
+Maps without valid coordinates retain the country view and omit the satellite
+panels that require a center. This behavior has focused tests in
+`tests/farmMapFocus.test.cjs`; they have not been run for this change.
+
+The layer preserves visible attribution, browser-managed caching and an
+origin-only cross-site Referer. It loads tiles when the view settles, with a
+small buffer and a maximum zoom of 19. Do not add bulk downloads, offline map
+features or tile preloading. This community service is best-effort and subject
+to its usage policy: https://operations.osmfoundation.org/policies/tiles/.
+For high traffic or guaranteed availability, use a suitable dedicated provider.
+
+The map-provider change has not been tested in a browser or against live tiles.
+Measuring Lighthouse/Core Web Vitals remains separate follow-up work. No real
+orders, emails or form submissions were used for testing.

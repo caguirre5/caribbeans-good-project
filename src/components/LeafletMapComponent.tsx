@@ -1,5 +1,6 @@
 import React from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Circle } from 'react-leaflet';
+import { MapContainer, Marker, Popup, Circle } from 'react-leaflet';
+import MapBaseLayer from './MapBaseLayer';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -36,10 +37,7 @@ const LeafletMapComponent: React.FC<LeafletMapComponentProps> = ({ coordinates, 
       doubleClickZoom={false}
       touchZoom={false}
     >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url='https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-      />
+      <MapBaseLayer />
       {type == "marker" ? (
         <Marker position={coordinates}>
           <Popup>
