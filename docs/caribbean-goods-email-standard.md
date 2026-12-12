@@ -1,9 +1,10 @@
 # Caribbean Goods Email Standard v3
 
-The existing welcome, event, order and other emails are not a single consistent
-template family today. This standard establishes a reusable base for new
-broadcasts and a future, gradual migration. Existing templates are not changed
-as part of the Broadcasts feature.
+This standard is shared by broadcasts and the migrated customer welcome,
+access-request acknowledgement, order, sample-request and contract emails.
+Events and password reset are not migrated. Internal staff notifications use
+their separate operational standard. See `docs/customer-emails.md` for the
+customer scope, verification and deployment order.
 
 ## Source of Truth
 
@@ -15,9 +16,20 @@ as part of the Broadcasts feature.
   shell, with a matching plain-text alternative.
 - `normalizeContent`: field limits, allowed block types, URL and image policies.
 
-There is no independent frontend copy of the email markup. The server generates
-both the preview and send content. Sent jobs retain their generated HTML, text
-and template version, so changing this renderer cannot alter existing sends.
+There is no independent frontend copy of the identity header or social footer.
+For broadcasts, the server generates both the preview and send content. Sent
+jobs retain their generated HTML, text and template version, so changing this
+renderer cannot alter existing sends.
+
+`customerEmailTemplate.js` adapts the existing welcome, access acknowledgement,
+signed PDF and opt-in transactional sends to the same shell. Transactional
+builders compose escaped content fragments using
+`src/utils/customerEmailContent.ts`; the backend adds the shell exactly once.
+The existing `/email/sendCustomEmail` accepts optional `customerTemplate`
+metadata with version `customer-v1`, heading, category and inbox snippet.
+Without that metadata, legacy HTML is sent unchanged. This metadata is a
+formatting contract, not an authorization check or a general HTML sanitizer.
+Only the application builders should supply these fragments.
 
 ## Structure
 
@@ -82,9 +94,9 @@ Assets live in `public/email/social/` and are published with the frontend at
 `https://www.caribbeangoods.co.uk/email/social/{name}.png`. Publish these files
 before enabling the new renderer on the backend. Do not send local paths,
 embedded SVG, browser icon components, or data URLs in the real email.
-Each image has its network name as alternative text; the plain-text email
-includes the same four profile URLs. The footer year is generated in UTC and
-frozen in the saved send with the rest of the rendered message.
+Each image has its network name as alternative text. Broadcast plain text
+includes the same four profile URLs. The footer year is generated in UTC and,
+for saved broadcasts, frozen with the rest of the rendered message.
 Do not add subscription claims or a nonfunctional unsubscribe link.
 
 ## Color Scheme
@@ -106,8 +118,10 @@ folders. Only trusted renderers may supply `bodyHTML` to the reusable shell;
 never pass raw pasted HTML or editor input into it.
 
 Migrate one existing email type at a time. Preserve its recipients, endpoint,
-business behavior and message-specific data; replace only its presentation and
-add the equivalent plain text. Check a real test email in the clients used by
+business behavior and message-specific data; replace its presentation and
+retain any plain-text alternative. Welcome, access acknowledgement and signed
+PDF now include HTML and text; the legacy custom-email transactions still use
+their existing HTML-only transport. Check a real test email in the clients used by
 the company before updating the next type. Email clients can still render some
 details differently; the browser preview is not a universal compatibility test.
 

@@ -1,4 +1,5 @@
 import Loader from '../../../components/Loader';
+import { customerTemplate, emailParagraph, emailSection, emailDetails, emailButton } from '../../../utils/customerEmailContent';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getFirestore,
@@ -367,153 +368,16 @@ const OrdersList: React.FC = () => {
   (selectedOrder?.deliveryMethod ?? "").toLowerCase().trim() !== "pickup";
 
 
-  const buildOrderStatusEmailHTML = (
-    orderLabel: string,
-    newStatus: string,
-    tracking?: string,
-    includeFeedback?: boolean
-  ) => `
-  <html>
-    <body style="margin:0;padding:0;background:#f6f8fa;">
-      <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#f6f8fa;">
-        <tr>
-          <td align="center" style="padding:24px 12px;">
-            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;background:#ffffff;border:1px solid #eaecef;border-radius:8px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#111;">
-              
-              <!-- HEADER -->
-              <tr>
-                <td style="padding:20px 24px 12px;">
-                  <h1 style="margin:0;font-size:18px;line-height:1.3;color:#111;">
-                    Your order status has changed
-                  </h1>
-                  <p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:#444;">
-                    We wanted to let you know your order <b>#${orderLabel}</b> has been updated.
-                  </p>
-                </td>
-              </tr>
-
-              <!-- DIVIDER -->
-              <tr>
-                <td style="padding:12px 24px;">
-                  <div style="height:1px;background:#eaecef;"></div>
-                </td>
-              </tr>
-
-              <!-- STATUS -->
-              <tr>
-                <td style="padding:0 24px 4px;">
-                  <p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#444;">
-                    <b>New status:</b>
-                    <span style="
-                      display:inline-block;
-                      margin-left:6px;
-                      padding:2px 8px;
-                      font-size:12px;
-                      line-height:1.6;
-                      border:1px solid #dfe2e6;
-                      border-radius:999px;
-                      text-transform:capitalize;
-                      background:#f3f4f6;
-                      color:#111;
-                    ">
-                      ${newStatus}
-                    </span>
-                  </p>
-
-                  ${
-                    tracking
-                      ? `<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#444;">
-                          <b>Tracking number:</b> 
-                          <span style="font-family:monospace;">${tracking}</span>
-                        </p>`
-                      : ``
-                  }
-                </td>
-              </tr>
-
-              <!-- INFO -->
-              <tr>
-                <td style="padding:0 24px 16px;">
-                  <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#444;">
-                    You can review your order any time in <b>My Orders</b>.
-                  </p>
-                  <p style="margin:0;font-size:14px;line-height:1.6;color:#444;">
-                    If you have any questions, simply reply to this email and our team will get back to you.
-                  </p>
-                </td>
-              </tr>
-
-              <!-- FEEDBACK (SOLO COMPLETED) -->
-              ${
-                includeFeedback
-                  ? `
-                <tr>
-                  <td style="padding:16px 24px;">
-                    <div style="height:1px;background:#eaecef;margin-bottom:16px;"></div>
-
-                    <h3 style="margin:0 0 12px;font-size:16px;color:#111;">
-                      Before you go, we’d love your feedback
-                    </h3>
-
-                    <p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#444;">
-                      <b>1. How did you hear about us?</b><br/>
-                      You can simply reply to this email.
-                    </p>
-
-                    <p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#444;">
-                      <b>2. Would you review us on Google?</b><br/>
-                      If you enjoyed your experience, we’d really appreciate it.
-                    </p>
-
-                    <p style="margin:0 0 12px;">
-                      <a 
-                        href="https://www.google.com/maps/place/Caribbean+Goods/@55.8731176,-4.2693048,17z/data=!3m1!4b1!4m6!3m5!1s0x488847957f8ff411:0x8eabe6bcb3f0edb1!8m2!3d55.8731176!4d-4.2693048!16s/g/11fm6fjqfl?entry=ttu&g_ep=EgoyMDI2MDQwOC4wIKXMDSoASAFQAw==" 
-                        style="
-                          display:inline-block;
-                          background:#2563eb;
-                          color:#ffffff;
-                          text-decoration:none;
-                          padding:8px 14px;
-                          border-radius:6px;
-                          font-size:13px;
-                          font-weight:600;
-                        "
-                      >
-                        Leave a review
-                      </a>
-                    </p>
-
-                    <p style="margin:0;font-size:14px;line-height:1.6;color:#444;">
-                      <b>3. Is there something we can do better?</b><br/>
-                      Any feedback helps us improve.
-                    </p>
-                  </td>
-                </tr>
-              `
-                  : ""
-              }
-
-              <!-- FOOTER -->
-              <tr>
-                <td style="padding:16px 24px 20px;">
-                  <p style="margin:0;font-size:13px;line-height:1.6;color:#666;">
-                    — Caribbean Goods Team
-                  </p>
-                </td>
-              </tr>
-
-            </table>
-
-            <!-- SMALL FOOTER -->
-            <p style="margin:12px 0 0;font-size:12px;line-height:1.6;color:#8a8f98;font-family:Arial,Helvetica,sans-serif;">
-              This message was sent regarding order #${orderLabel}.
-            </p>
-          </td>
-        </tr>
-      </table>
-    </body>
-  </html>
-  `;
+  const buildOrderStatusEmailHTML = (orderLabel: string, newStatus: string, tracking?: string, includeFeedback?: boolean) =>
+    emailParagraph(`We wanted to let you know your order #${orderLabel} has been updated.`) +
+    emailDetails([['Order reference', orderLabel], ['New status', newStatus], ...(tracking ? [['Tracking number', tracking] as [string, string]] : [])]) +
+    emailParagraph('You can review your order any time in My Orders. If you have any questions, simply reply to this email and our team will get back to you.') +
+    emailButton('View my orders', 'https://www.caribbeangoods.co.uk/Portal?tab=my-orders') +
+    (includeFeedback ? emailSection('Before you go, we would love your feedback',
+      emailParagraph('1. How did you hear about us?\nYou can simply reply to this email.') +
+      emailParagraph('2. Would you review us on Google?\nIf you enjoyed your experience, we would really appreciate it.') +
+      emailButton('Leave a review', 'https://www.google.com/maps/place/Caribbean+Goods/@55.8731176,-4.2693048,17z/data=!3m1!4b1!4m6!3m5!1s0x488847957f8ff411:0x8eabe6bcb3f0edb1!8m2!3d55.8731176!4d-4.2693048!16s/g/11fm6fjqfl?entry=ttu&g_ep=EgoyMDI2MDQwOC4wIKXMDSoASAFQAw==') +
+      emailParagraph('3. Is there something we can do better?\nAny feedback helps us improve.')) : '');
 
   
 
@@ -711,6 +575,7 @@ const OrdersList: React.FC = () => {
                 recipientEmail,
                 subject,
                 html,
+                customerTemplate: customerTemplate('Your order status has changed', 'Your order', `Order #${orderLabel}: ${newStatusLabel}`),
               }),
             }
           );

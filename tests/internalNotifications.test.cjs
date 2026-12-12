@@ -127,12 +127,11 @@ test('frontend access details are structured data and cannot introduce raw HTML 
   assert.match(renderInternalEmail(notification).text, /Sign-up method: Google/);
 });
 
-test('customer order, sample and PDF email builders remain byte-for-byte unchanged', () => {
+test('the customer migration leaves the internal sample and DOCX builders unchanged', () => {
   const expected = [
-    ['src/components/OrderOptions.tsx', 'buildOrderEmailHTML', 'cb527c1609d77b6782c145676de146923d558c0bbfe1e1344dc063aa4aeed09b'],
-    ['src/components/SampleForm.tsx', 'buildCustomerEmailHTML', '2b55fef408d32f1cfee1b6d01837a5498b69e9a34552252e666e2d219d7ce4f4'],
+    ['src/components/SampleForm.tsx', 'buildAdminNotification', '31f06470bda21a78589567f0caf0491c69b2f2756f62fe5894bc1122a389e7e5'],
     ['src/components/SampleForm.tsx', 'buildSampleRows', 'becd5bce2bed1a9cecd0d85f441d2a8f5adb24c0d0635d4b9feccaa8a43b0074'],
-    ['docs/backend/Backend Str/Main/routes/awsRoutes.js', 'buildRawEmail', 'fbf4fdb622608dd033fc8227da5a8c4a973a0a25d653b7e3218b94527e9565e8'],
+    ['docs/backend/Backend Str/Main/routes/awsRoutes.js', 'buildRawEmailDocx', 'c67bc549454497958917aac0941a7b148340a3f2e47cfd209911dae5fd6309ae'],
   ];
   for (const [file, name, digest] of expected) {
     const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.JS);
@@ -145,4 +144,9 @@ test('customer order, sample and PDF email builders remain byte-for-byte unchang
     assert.ok(actual, name);
     assert.equal(crypto.createHash('sha256').update(actual.replace(/\r\n/g, '\n')).digest('hex'), digest, name);
   }
+  for (const [file, digest] of [
+    ['docs/backend/Backend Str/Main/routes/internalEmailTemplate.js', '2bcb0e75437cb3517ba459d38a09455b357fd75e0ad825a5c61f7a8730e25572'],
+    ['docs/backend/Backend Str/Main/routes/docxProcessor.js', 'fb2354b2aaa846f87fc624632deeced49464990d77a114202a450d0fa4de606d'],
+    ['src/utils/internalNotifications.ts', 'ee5f430f2445985cb297f63a4178cc03555b764b200f4e9c07fe9b65e13b4d5c'],
+  ]) assert.equal(crypto.createHash('sha256').update(read(file).replace(/\r\n/g, '\n')).digest('hex'), digest, file);
 });

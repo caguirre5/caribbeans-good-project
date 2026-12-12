@@ -45,16 +45,19 @@ attachment filenames/bytes are retained. DOCX messages now have text and HTML
 alternatives within their existing multipart attachment structure. They do not
 need Nodemailer or another dependency.
 
-Customer order/sample confirmations, access-request acknowledgement, welcome,
-password reset, order status/photos, customer contract emails and signed PDF
-emails are not migrated. Broadcasts and Events are unchanged. The generic
-`emailRoutes.js` handlers remain untouched. Inventory diagnostic test messages
-are not business notifications and keep their existing plain-email route.
+Customer notifications are outside this internal standard. Their separate
+migration is documented in `docs/customer-emails.md`; it uses the customer
+social footer, not this operational layout. Broadcasts, Events and password
+reset are unchanged by that migration. Inventory diagnostic test messages are
+not business notifications and keep their existing plain-email route.
 
 ## Deploy This Update
 
-Unlike the earlier social-footer update, this internal migration must update
-the backend first because the order/sample staff payloads use structured data.
+This section describes the original internal migration. For the later customer
+migration, follow `docs/customer-emails.md` as well: the current `awsRoutes.js`
+also requires `customerEmailTemplate.js` and `broadcastEmailTemplate.js`.
+The backend must be updated first because order/sample staff payloads use
+structured data.
 
 1. Back up the deployed files.
 2. Upload `internalEmailTemplate.js` to the existing backend `routes/` folder.
@@ -76,4 +79,4 @@ npx --no-install tsc --noEmit
 
 Tests fake SES, S3 and document generation. They verify escaped fields, legacy
 payloads, both DOCX routes and decoded attachment bytes, preserved Reply-To,
-customer-builder checksums and separate staff/customer sample destinations.
+unchanged internal-builder checksums and separate staff/customer sample destinations.

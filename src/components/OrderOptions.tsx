@@ -14,6 +14,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchReadableInventoryDocs } from '../utils/inventoryVisibility';
 import type { InternalNotification } from '../utils/internalNotifications';
+import { customerTemplate, emailParagraph, emailSection, emailDetails, emailButton } from '../utils/customerEmailContent';
 import {
   buildRulesFromSheetValues,
   calcDeliveryFeeByTariff,
@@ -1070,97 +1071,25 @@ const handleVarietySelect = (value: string) => {
   };
 
   const buildOrderEmailHTML = (
-    customerName: string | null,
-    customerEmail: string | null,
-    selections: CoffeeSelection[],
-    deliveryDateISO: string,
-    deliveryMethod: 'pickup' | 'economy' | 'express' | 'saturday'
+    customerName: string | null, customerEmail: string | null, selections: CoffeeSelection[],
+    deliveryDateISO: string, deliveryMethod: 'pickup' | 'economy' | 'express' | 'saturday',
+    totals: { subtotal: number; deliveryFee: number; total: number }, orderReference: string
   ) => {
-    const subtotal = selections.reduce(
-      (acc, it) => acc + it.amount * (it.bagKg || BAG_KG) * it.price,
-      0
-    );
-    const totalBags = selections.reduce((acc, it) => acc + it.amount, 0);
-    const DELIVERY_COSTS = { economy: 75, express: 95, saturday: 100 } as const;
-
-    let deliveryFee = 0;
-
-    if (deliveryMethod === 'pickup') {
-      deliveryFee = 0;
-    } else if (subtotal >= 300 || totalBags >= 15) {
-      deliveryFee = 0;
-    } else if (totalBags === 1) {
-      deliveryFee = 42.5;
-    } else {
-      deliveryFee = DELIVERY_COSTS[deliveryMethod];
-    }
-
-    const total = subtotal + deliveryFee;
-    const methodLabel = deliveryMethod === 'pickup' ? 'pickup' : deliveryMethod;
-
-    const itemsRows = selections.map((it) => `
-      <tr>
-        <td style="padding:6px 8px;border:1px solid #eee;">${it.variety}</td>
-        <td style="padding:6px 8px;border:1px solid #eee;text-align:right;">${it.amount}</td>
-        <td style="padding:6px 8px;border:1px solid #eee;text-align:right;">${it.bagKg || BAG_KG}</td>
-        <td style="padding:6px 8px;border:1px solid #eee;text-align:right;">£${it.price.toFixed(2)}</td>
-        <td style="padding:6px 8px;border:1px solid #eee;text-align:right;">£${(it.amount * (it.bagKg || BAG_KG) * it.price).toFixed(2)}</td>
-      </tr>
-    `).join('');
-
-    const dateTxt = new Date(deliveryDateISO).toLocaleDateString('en-GB', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-
-    return `
-      <html>
-        <body style="font-family: Arial, sans-serif; line-height:1.6; color:#111;">
-          <h2 style="margin:0 0 8px;">Thanks for your order! ☕</h2>
-          <p style="margin:0 0 16px;">
-            Hi ${customerName || 'there'}, we’ve received your order and it has been successfully created.
-          </p>
-
-          <p style="margin:0 0 16px;">
-            <b>Status:</b> Your order is currently <span style="color:#d97706;font-weight:bold;">pending approval</span>.
-            Once our team reviews and dispatches it, you’ll receive a confirmation email.
-          </p>
-
-          <p style="margin:0 0 16px;">
-            In the meantime, you can track your order status and view full details anytime by logging into the portal.
-            Once inside, open the menu at the top-right corner of the website and select <b>“My Orders”</b>.
-          </p>
-
-          <p style="margin:0 0 8px;"><b>Customer:</b> ${customerName || '(No name)'} — ${customerEmail || ''}</p>
-          <p style="margin:0 0 16px;"><b>Preferred delivery:</b> ${dateTxt} · <b>Method:</b> ${methodLabel}</p>
-
-          <table cellspacing="0" cellpadding="0" style="border-collapse:collapse; width:100%; margin:12px 0;">
-            <thead>
-              <tr style="background:#f8f8f8;">
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:left;">Variety</th>
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:right;">Bags</th>
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:right;">Bag kg</th>
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:right;">£/kg</th>
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:right;">Subtotal</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${itemsRows || `<tr><td colspan="5" style="padding:8px;border:1px solid #eee;">No items</td></tr>`}
-            </tbody>
-          </table>
-
-          <p style="margin:6px 0;"><b>Items subtotal:</b> £${subtotal.toFixed(2)}</p>
-          <p style="margin:6px 0;"><b>Delivery fee:</b> £${deliveryFee.toFixed(2)}</p>
-          <p style="margin:6px 0;font-size:16px;"><b>Total:</b> £${total.toFixed(2)}</p>
-
-          <p style="margin-top:18px;">
-            Thanks again for choosing <b>Caribbean Goods</b>. If you have any questions, just reply to this email.
-          </p>
-          <p>— Caribbean Goods Team</p>
-        </body>
-      </html>
-    `;
+    const dateTxt = deliveryDateISO ? new Date(deliveryDateISO).toLocaleDateString('en-GB', {
+      year: 'numeric', month: 'long', day: 'numeric',
+    }) : 'Not specified';
+    return emailParagraph(`Hi ${customerName || 'there'}, we have received your order and it has been successfully created.`) +
+      emailParagraph('Your order is currently pending approval. Once our team reviews and dispatches it, you will receive a confirmation email.') +
+      emailDetails([
+        ['Order reference', orderReference], ['Customer', customerName || '(No name)'],
+        ['Email', customerEmail || ''], ['Preferred delivery', dateTxt], ['Method', deliveryMethod],
+      ]) +
+      emailSection('Items ordered', emailDetails(selections.map(it => [it.variety,
+        `${it.amount} bags / ${it.bagKg || BAG_KG} kg per bag\nGBP ${it.price.toFixed(2)} / kg\nSubtotal: GBP ${(it.amount * (it.bagKg || BAG_KG) * it.price).toFixed(2)}`]))) +
+      emailDetails([['Items subtotal', `GBP ${totals.subtotal.toFixed(2)}`],
+        ['Delivery fee', `GBP ${totals.deliveryFee.toFixed(2)}`], ['Total', `GBP ${totals.total.toFixed(2)}`]]) +
+      emailParagraph('You can track your order status and view full details in My Orders. If you have any questions, just reply to this email.') +
+      emailButton('View my orders', 'https://www.caribbeangoods.co.uk/Portal?tab=my-orders');
   };
 
   const openConfirm = (e: React.FormEvent) => {
@@ -1419,8 +1348,9 @@ const handleVarietySelect = (value: string) => {
             orderCustomerName || null,
             orderCustomerEmail || null,
             coffeeSelections,
-            new Date(deliveryDate).toISOString(),
-            shippingMode === 'pickup' ? 'pickup' : deliverySpeed
+            deliveryDate ? new Date(deliveryDate).toISOString() : '',
+            shippingMode === 'pickup' ? 'pickup' : deliverySpeed,
+            { subtotal, deliveryFee, total }, createdOrder.orderNoShort || createdOrder.orderId
           );
 
           const emailRes = await fetch(
@@ -1435,6 +1365,7 @@ const handleVarietySelect = (value: string) => {
                 recipientEmail: orderCustomerEmail,
                 subject,
                 html,
+                customerTemplate: customerTemplate('Thanks for your order', 'Your order', 'Your order has been received and is pending approval.'),
               }),
             }
           );

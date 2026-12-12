@@ -186,6 +186,7 @@ function formSetup({ saveFailure, emailFailure = false, duplicate = false, saveG
     recordSampleNotifications: async (_, __, failed) => { events.push('notifications'); await notificationGate; state.failed = failed.length; },
     buildAdminNotification: (_, requestNo) => ({ title: 'New sample request', rows: [{ label: 'Request reference', value: requestNo }] }),
     buildCustomerEmailHTML: () => 'customer-confirmation', AbortSignal,
+    customerTemplate: require('./helpers/customerContentHarness.cjs')().customerTemplate,
     alert: (message) => { throw new Error(message); }, console: { error: () => {} },
   };
   for (const name of ['Status', 'ErrorMessage', 'NotificationWarning', 'SavedRequestNo', 'Selections', 'SelectedVariety', 'Amount', 'StockAvailable', 'SampleType', 'Notes']) context[`set${name}`] = (value) => { state[name] = value; };
@@ -266,6 +267,7 @@ function emailSetup(items) {
   const code = ts.transpileModule(declarations.join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   return vm.runInNewContext(`${code}\n({ admin: (items, requestNo) => renderInternalEmail(buildAdminNotification(items, requestNo)).html, customer: buildCustomerEmailHTML });`, {
     renderInternalEmail: require('../docs/backend/Backend Str/Main/routes/internalEmailTemplate').renderInternalEmail,
+    ...require('./helpers/customerContentHarness.cjs')(),
     selections: items, name: 'Customer', email: 'customer@example.com', phone: '+44 1234',
     addrLine1: '1 Road', addrLine2: 'Unit 2', city: 'Glasgow', region: 'Scotland', postcode: 'G1', country: 'United Kingdom',
     notes: 'Please ring the bell', sampleType: 'Roasted',
@@ -322,5 +324,6 @@ test('submission sends one notification per staff recipient with reference and p
   }
   assert.equal(form.messages[3].html, 'customer-confirmation');
   assert.equal(form.messages[3].notification, undefined);
+  assert.equal(form.messages[3].customerTemplate.version, 'customer-v1');
   assert.equal(form.messages[3].url, 'https://backend.example.com/email/sendCustomEmail');
 });

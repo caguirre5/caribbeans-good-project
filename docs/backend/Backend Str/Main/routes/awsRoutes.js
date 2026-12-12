@@ -5,6 +5,7 @@ const multer = require('multer');
 const upload = multer();
 const { v4: uuidv4 } = require('uuid');
 const { renderInternalEmail, buildInternalDocxEmail } = require('./internalEmailTemplate');
+const { buildCustomerPdfEmail } = require('./customerEmailTemplate');
 
 const router = express.Router();
 
@@ -246,34 +247,7 @@ router.post('/sendemail', upload.single('file'), (req, res) => {
 });
 
 // Función para construir el correo electrónico con formato MIME
-const buildRawEmail = (recipientEmail, pdfFile) => {
-  const boundary = `----=_Part_${Date.now()}`;
-  const rawEmail = [
-    `From: info@caribbeangoods.co.uk`,
-    `To: ${recipientEmail}`,
-    `Subject: Your Coffee Supply Agreement`,
-    `MIME-Version: 1.0`,
-    `Content-Type: multipart/mixed; boundary="${boundary}"`,
-    ``,
-    `--${boundary}`,
-    `Content-Type: text/plain; charset=UTF-8`,
-    `Content-Transfer-Encoding: 7bit`,
-    ``,
-    `Attached is your coffee supply agreement.`,
-    ``,
-    `--${boundary}`,
-    `Content-Type: application/pdf; name="signed_contract.pdf"`,
-    `Content-Disposition: attachment; filename="signed_contract.pdf"`,
-    `Content-Transfer-Encoding: base64`,
-    ``,
-    pdfFile.buffer.toString('base64'), // Convierte el archivo PDF en base64
-    ``,
-    `--${boundary}--`,
-    ``,
-  ].join('\n');
-
-  return rawEmail;
-};
+const buildRawEmail = (recipientEmail, pdfFile) => buildCustomerPdfEmail(recipientEmail, pdfFile);
 
 
 router.post('/sendalert', async (req, res) => {

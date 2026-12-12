@@ -66,6 +66,7 @@ function setup(Composer) {
       } }) };
       if (name === '../config/awsConfig') return { s3, ses };
       if (name === './bulkEmailSender') return () => async () => { throw new Error('Bulk mail is tested separately'); };
+      if (name === './customerEmailTemplate') return require('../docs/backend/Backend Str/Main/routes/customerEmailTemplate');
       if (name === 'aws-sdk') return { SES: FakeSES };
       if (name === 'nodemailer/lib/mail-composer') return Composer || FakeComposer;
       throw new Error(`Unexpected dependency ${name}`);
@@ -78,7 +79,7 @@ function setup(Composer) {
     await routes.find(route => route.url === url).handler({ body, headers: token ? { authorization: `Bearer ${token}` } : {} }, res);
     return { status, body: response };
   };
-  return { data, calls, state, ses, request: (...args) => invoke('/sendCustomEmailWithPhoto', ...args),
+  return { data, calls, state, ses, invoke, request: (...args) => invoke('/sendCustomEmailWithPhoto', ...args),
     legacy: (...args) => invoke('/sendCustomEmail', ...args), environment, routes, notification: () => data.get(`mediaFiles/${id}`).notification };
 }
 
@@ -87,12 +88,9 @@ test('retains only the five original endpoints; photo notifications use the exis
   assert.equal(api.routes.filter(route => route.url === '/sendCustomEmailWithPhoto').length, 0);
   assert.equal(api.routes.filter(route => route.url === '/sendCustomEmail').length, 1);
 });
-test('all four individual email handlers are unchanged', () => {
+test('the generic plain-message handler remains unchanged during the customer-template migration', () => {
   const expected = {
-    '/sendWelcomeEmail': 'b8827fd637a91163a6fe8bf9745d3e274754034fc49debc66bf8005a34f6f23e',
     '/sendEmailMessage': 'b7e2dca4c7137e37f118c66eaf75025584676cc93560ee8146108c7935a448e4',
-    '/sendAccessRequestEmail': 'f2f329dc8c00f5414bea56eafb55febd5c020bef89da85d742aa121dbd6ed8aa',
-    '/sendCustomEmail': 'b9143cc085050f881c706fcd35685bec40d54f39ed586cbcbfb585116b1e67de',
   };
   const ast = ts.createSourceFile('emailRoutes.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   for (const statement of ast.statements) {
@@ -123,4 +121,51 @@ test('HTML with an embedded remote photo is sent by original sendEmail without M
   assert.equal((await api.legacy({recipientEmail:'customer@example.test',subject:'Ready',html})).status,200);
   assert.equal(api.calls.plain[0].Message.Body.Html.Data,html);
   assert.equal(api.calls.raw.length,0); assert.equal(api.calls.requires.length,0);
+});
+
+test('welcome and access acknowledgements use the customer shell, social footer and original request/response', async () => {
+  const api = setup();
+  for (const [url, body, subject, response] of [
+    ['/sendWelcomeEmail', { recipientEmail: 'customer@example.test', userName: '<b>Alice</b>' }, 'Welcome to the Caribbean Goods portal!', 'Welcome email sent successfully'],
+    ['/sendAccessRequestEmail', { recipientEmail: 'customer@example.test' }, 'We\u2019ve got your request, hang tight! \u2615', 'Access request email sent successfully'],
+  ]) {
+    const result = await api.invoke(url, body, null);
+    assert.equal(result.status, 200);
+    assert.equal(result.body, response);
+    const mail = api.calls.plain.at(-1);
+    assert.equal(mail.Message.Subject.Data, subject);
+    assert.deepEqual(Array.from(mail.Destination.ToAddresses), ['customer@example.test']);
+    assert.match(mail.Message.Body.Html.Data, /#c9d3c0/);
+    assert.match(mail.Message.Body.Html.Data, /email\/social\/instagram.png/);
+    assert.doesNotMatch(mail.Message.Body.Html.Data, /Internal notification|<b>Alice<\/b>/);
+    assert.ok(mail.Message.Body.Text.Data);
+  }
+  assert.match(api.calls.plain[0].Message.Body.Html.Data, /&lt;b&gt;Alice&lt;\/b&gt;/);
+  assert.equal((await api.invoke('/sendWelcomeEmail', { recipientEmail: 'x' }, null)).status, 400);
+  assert.equal((await api.invoke('/sendAccessRequestEmail', {}, null)).status, 400);
+});
+
+test('opt-in transaction fragments are wrapped once, including photo before the social footer', async () => {
+  const api = setup();
+  const fragment = '<p>Order O-42</p><img src="https://caribbeangoods-content-s3.s3.amazonaws.com/OrderPhotos/photo.jpg" alt="Order photo">';
+  const body = { recipientEmail: 'customer@example.test', subject: 'Order updated', html: fragment,
+    customerTemplate: { version: 'customer-v1', heading: 'Your order status has changed', kicker: 'Your order', preheader: 'Order O-42 updated' } };
+  assert.equal((await api.legacy(body)).status, 200);
+  const mail = api.calls.plain[0];
+  assert.equal(mail.Message.Subject.Data, body.subject);
+  const html = mail.Message.Body.Html.Data;
+  assert.equal((html.match(/<!doctype html>/g) || []).length, 1);
+  assert.equal((html.match(/<h1 /g) || []).length, 1);
+  assert.ok(html.includes(fragment));
+  assert.ok(html.indexOf('alt="Order photo"') < html.indexOf('Stay connected'));
+  assert.equal(api.calls.raw.length, 0);
+});
+
+test('invalid template metadata fails before sending while legacy custom mail is still accepted', async () => {
+  const api = setup();
+  for (const customerTemplate of [null, {}, { version: 'other', heading: 'Hi' }, { version: 'customer-v1', heading: '' }]) {
+    assert.equal((await api.legacy({ recipientEmail: 'customer@example.test', subject: 'Hi', html: '<p>Content</p>', customerTemplate })).status, 400);
+  }
+  assert.equal(api.calls.plain.length, 0);
+  assert.equal((await api.legacy({ recipientEmail: 'customer@example.test', subject: 'Hi', html: '<p>Content</p>' })).status, 200);
 });

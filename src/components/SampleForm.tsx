@@ -7,6 +7,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { fetchReadableInventoryDocs } from "../utils/inventoryVisibility";
 import { createSampleRequest, MAX_SAMPLES, recordSampleNotifications, snapshotSampleItem, type SampleItem } from "../utils/sampleRequests";
 import type { InternalNotification } from '../utils/internalNotifications';
+import { customerTemplate, emailParagraph, emailSection, emailDetails, emailButton } from '../utils/customerEmailContent';
 
 type SampleCoffee = {
   id: string;
@@ -196,66 +197,16 @@ const SampleForm: React.FC<SampleFormProps> = ({ onClose, onSubmittingChange }) 
     actionLabel: 'Review sample request',
   });
 
-  const buildCustomerEmailHTML = (items: SampleSelection[] = selections) => {
-    const itemsRows = buildSampleRows(items);
-
-    const addressHtml = `
-      ${escapeHtml(addrLine1)}${addrLine2 ? ", " + escapeHtml(addrLine2) : ""}<br/>
-      ${escapeHtml(city)}${city && region ? ", " : ""}${escapeHtml(region)}<br/>
-      ${escapeHtml(postcode)}${postcode && country ? ", " : ""}${escapeHtml(country)}
-    `;
-
-    return `
-      <html>
-        <body style="font-family: Arial, sans-serif; line-height:1.6; color:#111;">
-          <h2 style="margin:0 0 10px;">We’ve received your sample request ☕</h2>
-          <p style="margin:0 0 16px;">
-            Hi ${escapeHtml(name) || "there"}, thanks for requesting coffee samples from Caribbean Goods.
-          </p>
-
-          <p style="margin:0 0 12px;">
-            Your request has been recorded and our team will prepare and ship your samples as soon as possible.
-          </p>
-
-          <h3 style="margin:16px 0 8px;">Shipping address</h3>
-          <p style="margin:0 0 8px;">${addressHtml}</p>
-
-          ${
-            notes.trim()
-              ? `<p style="margin:0 0 16px;"><b>Notes:</b> ${escapeHtml(notes.trim())}</p>`
-              : ""
-          }
-
-          <h3 style="margin:16px 0 8px;">Sample type</h3>
-          <p style="margin:0 0 8px;">
-            <b>Requested as:</b> ${sampleType}
-          </p>
-
-          <h3 style="margin:16px 0 8px;">Samples you requested</h3>
-          <table cellspacing="0" cellpadding="0" style="border-collapse:collapse; width:100%; margin:12px 0;">
-            <thead>
-              <tr style="background:#f8f8f8;">
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:left;">Variety</th>
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:right;">Sample bags</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                itemsRows ||
-                `<tr><td colspan="2" style="padding:6px 8px;border:1px solid #eee;">No items</td></tr>`
-              }
-            </tbody>
-          </table>
-
-          <p style="margin-top:18px;">
-            If you need to adjust anything, just reply to this email and we’ll be happy to help.
-          </p>
-
-          <p style="margin-top:24px;">— Caribbean Goods Team</p>
-        </body>
-      </html>
-    `;
-  };
+  const buildCustomerEmailHTML = (items: SampleSelection[] = selections, requestNo = "") =>
+    emailParagraph(`Hi ${name || 'there'}, thanks for requesting coffee samples from Caribbean Goods.`) +
+    emailParagraph('Your request has been recorded and our team will prepare and ship your samples as soon as possible.') +
+    (requestNo ? emailDetails([['Request reference', requestNo], ['Status', 'Pending']]) : '') +
+    emailSection('Shipping address', emailParagraph([addrLine1, addrLine2, city, region, postcode, country].filter(Boolean).join('\n'))) +
+    (notes.trim() ? emailSection('Notes', emailParagraph(notes.trim())) : '') +
+    emailSection('Sample type', emailParagraph(`Requested as: ${sampleType}`)) +
+    emailSection('Samples you requested', `<table aria-label="Requested samples" width="100%" cellspacing="0" cellpadding="0" style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;line-height:1.6;"><thead><tr><th width="78%" style="padding:8px;border-bottom:1px solid #e5e7e6;text-align:left;">Variety</th><th style="padding:8px;border-bottom:1px solid #e5e7e6;text-align:right;word-break:break-word;">Sample bags</th></tr></thead><tbody>${buildSampleRows(items) || '<tr><td colspan="2">No items</td></tr>'}</tbody></table>`) +
+    emailParagraph('If you need to adjust anything, just reply to this email and we will be happy to help.') +
+    emailButton('View the portal');
 
   // =============================
   // 4) Enviar correos
@@ -325,7 +276,8 @@ const SampleForm: React.FC<SampleFormProps> = ({ onClose, onSubmittingChange }) 
               recipientEmail, subject: `New sample request ${requestNo} from ${name || "customer"}`,
               notification: buildAdminNotification(saved.items, requestNo), route: '/resourcelibray/sendalert',
             })),
-            { recipientEmail: currentUser.email, subject: "We've received your sample request", html: buildCustomerEmailHTML(saved.items), route: '/email/sendCustomEmail' },
+            { recipientEmail: currentUser.email, subject: "We've received your sample request", html: buildCustomerEmailHTML(saved.items, requestNo),
+              customerTemplate: customerTemplate('We have received your sample request', 'Your samples'), route: '/email/sendCustomEmail' },
           ];
           const results = await Promise.allSettled(emails.map(async ({ route, ...message }) => {
             const response = await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}${route}`, {

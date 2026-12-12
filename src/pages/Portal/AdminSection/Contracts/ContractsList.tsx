@@ -10,6 +10,7 @@ import {
   faPaperPlane,
 } from "@fortawesome/free-solid-svg-icons";
 import { useAuth } from "../../../../contexts/AuthContext";
+import { customerTemplate, emailParagraph, emailDetails, emailSection, emailButton } from '../../../../utils/customerEmailContent';
 import { AnimatePresence, motion } from "framer-motion";
 import ContractLoader from "./Contracts"; // <-- ajusta la ruta si difiere
 import {
@@ -231,158 +232,37 @@ const getContractDispatchHistory = (contract: Contract) => {
 };
 
 const buildContractStatusReportHTML = (opts: {
-  roasterName: string;
-  contractNo: string;
-  monthYear: string;
-  metrics: ReturnType<typeof contractReportMetrics>;
-  dispatchHistory?: DispatchHistoryEntry[];
+  roasterName: string; contractNo: string; monthYear: string;
+  metrics: ReturnType<typeof contractReportMetrics>; dispatchHistory?: DispatchHistoryEntry[];
 }) => {
   const { roasterName, contractNo, monthYear, metrics, dispatchHistory = [] } = opts;
   const { totals, rows, completion } = metrics;
-
-  const lineRows = rows
-    .map(
-      (row) => `
-        <tr>
-          <td style="padding:8px 10px;border:1px solid #eaecef;">${row.variety}</td>
-          <td style="padding:8px 10px;border:1px solid #eaecef;text-align:right;">${fmtNum(row.totalKg)} kg / ${fmtNum(row.totalBags)} bags</td>
-          <td style="padding:8px 10px;border:1px solid #eaecef;text-align:right;">${fmtNum(row.collectedKg)} kg / ${fmtNum(row.collectedBags)} bags</td>
-          <td style="padding:8px 10px;border:1px solid #eaecef;text-align:right;">${fmtNum(row.remainingKg)} kg / ${fmtNum(row.remainingBags)} bags</td>
-        </tr>`
-    )
-    .join("");
-
-  const sortedDispatchHistory = dispatchHistory
-    .slice()
-    .sort((a, b) => dispatchHistoryTime(b) - dispatchHistoryTime(a));
-
-  const dispatchRows = sortedDispatchHistory
-    .map((entry, index) => {
-      const meta = [
-        entry.dispatchId ? `ID: ${entry.dispatchId}` : "",
-        entry.deliveryPostcode ? `Postcode: ${entry.deliveryPostcode}` : "",
-        entry.consignmentNumber ? `Consignment: ${entry.consignmentNumber}` : "",
-        entry.referenceNumber ? `Reference: ${entry.referenceNumber}` : "",
-      ]
-        .filter(Boolean)
-        .join("<br />");
-
-      const lines = (entry.lines || [])
-        .map(
-          (line) => `
-            <div style="margin:0 0 6px;">
-              <b>${line.variety || "Coffee"}:</b>
-              ${fmtNum(line.kg)} kg / ${fmtNum(line.bags)} bags
-            </div>`
-        )
-        .join("");
-
-      const remaining = (entry.lines || [])
-        .map(
-          (line) => `
-            <div style="margin:0 0 6px;">
-              ${fmtNum(line.remainingKg)} kg / ${fmtNum(line.remainingBags)} bags
-            </div>`
-        )
-        .join("");
-
-      return `
-        <tr>
-          <td style="padding:8px 10px;border:1px solid #eaecef;vertical-align:top;">${formatDispatchReportDate(entry)}</td>
-          <td style="padding:8px 10px;border:1px solid #eaecef;vertical-align:top;">${meta || `Dispatch ${sortedDispatchHistory.length - index}`}</td>
-          <td style="padding:8px 10px;border:1px solid #eaecef;vertical-align:top;">${lines || "—"}</td>
-          <td style="padding:8px 10px;border:1px solid #eaecef;vertical-align:top;">${remaining || "—"}</td>
-        </tr>`;
-    })
-    .join("");
-
-  const dispatchHistoryBlock = sortedDispatchHistory.length
-    ? `
-              <tr>
-                <td style="padding:0 24px 16px;">
-                  <h2 style="margin:0 0 10px;font-size:16px;line-height:1.4;color:#111;">Dispatch history</h2>
-                  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border:1px solid #eaecef;font-size:13px;">
-                    <thead>
-                      <tr style="background:#fafafa;text-align:left;">
-                        <th style="padding:8px 10px;border:1px solid #eaecef;">Date</th>
-                        <th style="padding:8px 10px;border:1px solid #eaecef;">Dispatch details</th>
-                        <th style="padding:8px 10px;border:1px solid #eaecef;">Dispatched</th>
-                        <th style="padding:8px 10px;border:1px solid #eaecef;">Remaining after dispatch</th>
-                      </tr>
-                    </thead>
-                    <tbody>${dispatchRows}</tbody>
-                  </table>
-                </td>
-              </tr>`
-    : "";
-
-  return `
-  <html>
-    <body style="margin:0;padding:0;background:#f6f8fa;">
-      <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#f6f8fa;">
-        <tr>
-          <td align="center" style="padding:24px 12px;">
-            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:660px;background:#ffffff;border:1px solid #eaecef;border-radius:8px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#111;">
-              <tr>
-                <td style="padding:22px 24px 12px;">
-                  <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#444;">Hi ${roasterName || "there"},</p>
-                  <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#444;">I hope you're doing well.</p>
-                  <p style="margin:0;font-size:14px;line-height:1.6;color:#444;">
-                    Please find below your current contract status with Caribbean Goods for the month of <b>${monthYear}</b>.
-                  </p>
-                </td>
-              </tr>
-
-              <tr><td style="padding:12px 24px;"><div style="height:1px;background:#eaecef;"></div></td></tr>
-
-              <tr>
-                <td style="padding:0 24px 16px;">
-                  <h2 style="margin:0 0 10px;font-size:16px;line-height:1.4;color:#111;">Contract summary</h2>
-                  <p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#444;"><b>Contract:</b> #${contractNo}</p>
-                  <p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#444;"><b>Contracted volume:</b> ${fmtNum(totals.totalKg)} kg / ${fmtNum(totals.totalBags)} bags</p>
-                  <p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#444;"><b>Coffee collected to date:</b> ${fmtNum(totals.collectedKg)} kg / ${fmtNum(totals.collectedBags)} bags</p>
-                  <p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#444;"><b>Remaining volume to purchase:</b> ${fmtNum(totals.remainingKg)} kg / ${fmtNum(totals.remainingBags)} bags</p>
-                  <p style="margin:0;font-size:14px;line-height:1.6;color:#444;"><b>Contract completion:</b> ${completion}%</p>
-                </td>
-              </tr>
-
-              <tr>
-                <td style="padding:0 24px 16px;">
-                  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border:1px solid #eaecef;font-size:13px;">
-                    <thead>
-                      <tr style="background:#fafafa;text-align:left;">
-                        <th style="padding:8px 10px;border:1px solid #eaecef;">Coffee</th>
-                        <th style="padding:8px 10px;border:1px solid #eaecef;text-align:right;">Contracted</th>
-                        <th style="padding:8px 10px;border:1px solid #eaecef;text-align:right;">Collected</th>
-                        <th style="padding:8px 10px;border:1px solid #eaecef;text-align:right;">Remaining</th>
-                      </tr>
-                    </thead>
-                    <tbody>${lineRows}</tbody>
-                  </table>
-                </td>
-              </tr>
-
-              ${dispatchHistoryBlock}
-
-              <tr>
-                <td style="padding:0 24px 18px;">
-                  <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#444;">You can also review your contract status and place new orders anytime through the Roaster's Portal.</p>
-                  <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#444;">Thanks again for working with us and supporting the farmers behind these coffees in Guatemala. We truly appreciate your continued partnership with Caribbean Goods.</p>
-                  <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#444;">Please feel free to reach out if you would like:</p>
-                  <ul style="margin:0 0 14px 18px;padding:0;font-size:14px;line-height:1.6;color:#444;">
-                    <li>Fresh crop arrival timelines</li>
-                    <li>Samples</li>
-                    <li>Assistance planning future purchases</li>
-                  </ul>
-                  <p style="margin:0;font-size:14px;line-height:1.6;color:#444;">Best regards,</p>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-      </table>
-    </body>
-  </html>`;
+  const sortedHistory = dispatchHistory.slice().sort((a, b) => dispatchHistoryTime(b) - dispatchHistoryTime(a));
+  const history = sortedHistory.map((entry, index) => {
+    const metadata: [string, unknown][] = [];
+    if (entry.dispatchId) metadata.push(['Dispatch ID', entry.dispatchId]);
+    if (entry.deliveryPostcode) metadata.push(['Postcode', entry.deliveryPostcode]);
+    if (entry.consignmentNumber) metadata.push(['Consignment', entry.consignmentNumber]);
+    if (entry.referenceNumber) metadata.push(['Reference', entry.referenceNumber]);
+    return emailSection(`Dispatch ${sortedHistory.length - index} / ${formatDispatchReportDate(entry)}`,
+      emailDetails(metadata) + emailDetails((entry.lines || []).map(line => [line.variety || 'Coffee',
+        `Dispatched: ${fmtNum(line.kg)} kg / ${fmtNum(line.bags)} bags\nRemaining after dispatch: ${fmtNum(line.remainingKg)} kg / ${fmtNum(line.remainingBags)} bags`])));
+  }).join('');
+  return emailParagraph(`Hi ${roasterName || 'there'},\nI hope you are doing well.`) +
+    emailParagraph(`Please find below your current contract status with Caribbean Goods for the month of ${monthYear}.`) +
+    emailSection('Contract summary', emailDetails([
+      ['Contract', contractNo], ['Contracted volume', `${fmtNum(totals.totalKg)} kg / ${fmtNum(totals.totalBags)} bags`],
+      ['Coffee collected to date', `${fmtNum(totals.collectedKg)} kg / ${fmtNum(totals.collectedBags)} bags`],
+      ['Remaining volume to purchase', `${fmtNum(totals.remainingKg)} kg / ${fmtNum(totals.remainingBags)} bags`],
+      ['Contract completion', `${completion}%`],
+    ])) +
+    emailSection('Coffee breakdown', emailDetails(rows.map(row => [row.variety,
+      `Contracted: ${fmtNum(row.totalKg)} kg / ${fmtNum(row.totalBags)} bags\nCollected: ${fmtNum(row.collectedKg)} kg / ${fmtNum(row.collectedBags)} bags\nRemaining: ${fmtNum(row.remainingKg)} kg / ${fmtNum(row.remainingBags)} bags`]))) +
+    (history ? emailSection('Dispatch history', history) : '') +
+    emailParagraph('You can also review your contract status and place new orders anytime through the Roaster\'s Portal.') +
+    emailParagraph('Thanks again for working with us and supporting the farmers behind these coffees in Guatemala. We truly appreciate your continued partnership with Caribbean Goods.') +
+    emailParagraph('Please feel free to reach out if you would like:\n- Fresh crop arrival timelines\n- Samples\n- Assistance planning future purchases') +
+    emailButton('View the portal');
 };
 
 const getContractSelections = (contract: Contract | any) =>
@@ -780,6 +660,7 @@ const ContractsList: React.FC = () => {
             recipientEmail: statusTarget.email,
             subject,
             html,
+            customerTemplate: customerTemplate('Your contract status has changed', 'Your contract'),
           }),
         });
       } catch (e) {
@@ -903,6 +784,7 @@ const ContractsList: React.FC = () => {
           recipientEmail: contract.email,
           subject,
           html,
+          customerTemplate: customerTemplate('Dispatch confirmation', 'Your contract'),
         }),
       });
     } catch (err) {
@@ -976,6 +858,7 @@ const ContractsList: React.FC = () => {
           recipientEmail: contract.email,
           subject: `Contract status report #${contractNo} - ${monthYear}`,
           html,
+          customerTemplate: customerTemplate('Your contract status report', 'Your contract', `Contract #${contractNo} / ${monthYear}`),
         }),
       });
 

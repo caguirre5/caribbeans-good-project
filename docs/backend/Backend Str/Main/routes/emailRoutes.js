@@ -3,6 +3,7 @@ const { ses } = require('../config/awsConfig');
 
 const admin = require('firebase-admin');
 const createBulkEmailHandler = require('./bulkEmailSender');
+const { renderCustomerEmail, renderWelcomeEmail, renderAccessRequestEmail } = require('./customerEmailTemplate');
 
 const router = express.Router();
 
@@ -15,45 +16,7 @@ router.post('/sendWelcomeEmail', async (req, res) => {
     return res.status(400).send('recipientEmail and userName are required');
   }
 
-  const htmlContent = `
-    <html>
-      <body style="font-family: Arial, sans-serif; line-height: 1.6;">
-        <p>Hi ${userName},</p>
-        <p>Welcome to the Caribbean Goods portal and thank you for signing up!</p>
-        <p>If you have any questions at all, just drop us an email at <a href="mailto:info@caribbeangoods.co.uk">info@caribbeangoods.co.uk</a>.</p>
-        <p>We’re always happy to help!</p>
-
-        <p>In the meantime, feel free to explore our resource library and learn more about the incredible farmers we work with!</p>
-        <p><strong>A few handy details:</strong><br>
-        - All our coffees come in 23kg bags.<br>
-        - We’re based in Glasgow, so you’re very welcome to pick up directly from us, no minimum order required.</p>
-
-        <p>
-		Did you know that every time someone buys a bag of <strong>Hunbatz</strong>, 
-		<a href="https://treesforlife.org.uk/groves/474546/" target="_blank">we plant a tree with Trees For Life</a> 🌱, 
-		and every time someone buys <strong>Los Antiguos (Formerly Hunchouen)</strong>, 
-		<a href="https://www.maiaimpact.org/" target="_blank">we donate $0.20 to MAIA</a> to support girls’ education in Guatemala? 💛<br>
-		Since October 2024, we’ve donated $3,183.98 USD to MAIA — and counting!
-	</p>
-
-	<table role="presentation" cellpadding="5" cellspacing="0" style="margin-top: 10px;">
-  		<tr>
-    			<td><img src="https://caribbeangoods-content-s3.s3.eu-west-2.amazonaws.com/images/utilImages/2A8A6887.jpg" alt="Photo 1" width="160" /></td>
-    			<td><img src="https://caribbeangoods-content-s3.s3.eu-west-2.amazonaws.com/images/utilImages/2A8A6985.jpg" alt="Photo 2" width="160" /></td>
-    			<td><img src="https://caribbeangoods-content-s3.s3.eu-west-2.amazonaws.com/images/utilImages/2A8A7169.jpg" alt="Photo 3" width="160" /></td>
-			<td><img src="https://caribbeangoods-content-s3.s3.eu-west-2.amazonaws.com/images/utilImages/2A8A7210.jpg" alt="Photo 4" width="160" /></td>
-  		</tr>
-	</table>
-
-
-        <p>Also, if you’re ever in Glasgow, have you visited our coffee shop and coffee lab? We’d love to welcome you for a brew and a chat.</p>
-
-        <p>Thanks again for joining us, we’re excited to have you on board!</p>
-        <p>Best wishes,<br/>
-        The Caribbean Goods Team</p>
-      </body>
-    </html>
-  `;
+  const customerEmail = renderWelcomeEmail(userName);
 
   const emailParams = {
     Source: 'info@caribbeangoods.co.uk',
@@ -67,9 +30,10 @@ router.post('/sendWelcomeEmail', async (req, res) => {
       },
       Body: {
         Html: {
-          Data: htmlContent,
+          Data: customerEmail.html,
           Charset: 'UTF-8',
         },
+        Text: { Data: customerEmail.text, Charset: 'UTF-8' },
       },
     },
   };
@@ -136,33 +100,7 @@ router.post('/sendAccessRequestEmail', async (req, res) => {
     return res.status(400).send('recipientEmail is required');
   }
 
-  const htmlContent = `
-    <html>
-      <body style="font-family: Arial, sans-serif; line-height: 1.6;">
-        <p>Hi there!</p>
-        <p>Just popping in to say we’ve received your request to join our portal, awesome to have you on board! 🎉</p>
-
-        <p>
-          Quick heads-up: this is a roasters-only site. We display pictures and stories of people behind the coffee, 
-          and we’ve made a promise to share these only with folks who actively roast coffee.
-          If you’re already roasting, brilliant, we’ll get back to you ASAP to get you all set up.
-        </p>
-
-        <p>
-          If you’re thinking about roasting, that’s exciting! Just drop us an email at 
-          <a href="mailto:info@caribbeangoods.co.uk">info@caribbeangoods.co.uk</a> and we’ll be happy to chat 😊
-        </p>
-
-        <p>
-          In the meantime, if you have any questions (or just want to talk coffee), don’t hesitate to reach out.
-        </p>
-
-        <p>Thanks for getting in touch!<br/>
-        Cheers,<br/><br/>
-        The Caribbean Goods Team 🌴</p>
-      </body>
-    </html>
-  `;
+  const customerEmail = renderAccessRequestEmail();
 
   const emailParams = {
     Source: 'info@caribbeangoods.co.uk',
@@ -176,9 +114,10 @@ router.post('/sendAccessRequestEmail', async (req, res) => {
       },
       Body: {
         Html: {
-          Data: htmlContent,
+          Data: customerEmail.html,
           Charset: 'UTF-8',
         },
+        Text: { Data: customerEmail.text, Charset: 'UTF-8' },
       },
     },
   };
@@ -197,11 +136,17 @@ router.post('/sendAccessRequestEmail', async (req, res) => {
 router.post('/sendCustomEmail', async (req, res) => {
   console.log("📩 Petición para enviar correo custom");
 
-  const { recipientEmail, subject, html } = req.body || {};
+  const { recipientEmail, subject, html, customerTemplate } = req.body || {};
 
   // Validaciones mínimas
   if (!recipientEmail || !subject || !html) {
     return res.status(400).send('recipientEmail, subject and html are required');
+  }
+
+  let renderedHtml = html;
+  if (customerTemplate !== undefined) {
+    try { renderedHtml = renderCustomerEmail({ subject, html, customerTemplate }); }
+    catch (error) { return res.status(400).send(error.message); }
   }
 
   const emailParams = {
@@ -212,7 +157,7 @@ router.post('/sendCustomEmail', async (req, res) => {
     Message: {
       Subject: { Data: subject, Charset: 'UTF-8' },
       Body: {
-        Html: { Data: html, Charset: 'UTF-8' },
+        Html: { Data: renderedHtml, Charset: 'UTF-8' },
       },
     },
   };
