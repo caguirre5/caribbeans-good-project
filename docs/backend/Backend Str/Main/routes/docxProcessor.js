@@ -3,6 +3,7 @@ const router = express.Router();
 const AWS = require('aws-sdk');
 const PizZip = require('pizzip');
 const Docxtemplater = require('docxtemplater');
+const { buildInternalDocxEmail } = require('./internalEmailTemplate');
 
 const ses = new AWS.SES(); 
 const s3 = new AWS.S3({ region: 'us-east-1' });
@@ -14,39 +15,10 @@ function getFormattedDate() {
 
 
 const buildRawEmailDocx = (recipientEmail, clientEmail, docBuffer) => {
-  const boundary = `NextPart${Date.now()}`;
-  const base64Doc = docBuffer.toString('base64');
-
-  return [
-    `MIME-Version: 1.0`,
-    `Content-Type: multipart/mixed; boundary="${boundary}"`,
-    `From: info@caribbeangoods.co.uk`,
-    `To: ${recipientEmail}`,
-    `Subject: New contract request - ${clientEmail}`,
-    ``,
-
-    `--${boundary}`,
-    `Content-Type: text/plain; charset="UTF-8"`,
-    `Content-Transfer-Encoding: 7bit`,
-    ``,
-    `A new client has requested the contract.`,
-    ``,
-    `Client email: ${clientEmail}`,
-    ``,
-    `The contract document is attached.`,
-    ``,
-
-    `--${boundary}`,
-    `Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name="Contract.docx"`,
-    `Content-Disposition: attachment; filename="Contract.docx"`,
-    `Content-Transfer-Encoding: base64`,
-    ``,
-    base64Doc,
-    ``,
-
-    `--${boundary}--`,
-    ``,
-  ].join('\r\n');
+  return buildInternalDocxEmail({ recipientEmail, clientEmail, fileBuffer: docBuffer, fileName: 'Contract.docx',
+    subject: `New contract request - ${clientEmail}`,
+    summary: 'A new client has requested a contract. The generated document is attached.',
+    plainText: `A new client has requested the contract.\n\nClient email: ${clientEmail}\n\nThe contract document is attached.` });
 };
 
 

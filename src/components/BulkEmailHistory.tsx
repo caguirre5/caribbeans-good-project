@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPause, faPlay, faRotateRight } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft, faChevronRight, faPause, faPlay, faRotateRight } from '@fortawesome/free-solid-svg-icons';
 import { bulkEmailRequest, type BulkEmailJob } from '../utils/bulkEmail';
 
 export function BulkEmailResult({ job }: { job: BulkEmailJob }) {
@@ -13,26 +13,34 @@ export function BulkEmailResult({ job }: { job: BulkEmailJob }) {
   </div>;
 }
 
-export default function BulkEmailHistory({ revision, disabled, activeJob, eventStatuses, onPause, onResume }: {
+export default function BulkEmailHistory({ revision, disabled, activeJob, eventStatuses, onPause, onResume,
+  purposeFilter, title = 'Recent Email Sends' }: {
   revision: number; disabled: boolean; eventStatuses: Record<string, string>;
   activeJob: BulkEmailJob | null;
   onPause: () => void;
   onResume: (job: BulkEmailJob, retry: boolean) => Promise<void>;
+  purposeFilter?: BulkEmailJob['purpose'];
+  title?: string;
 }) {
   const [jobs, setJobs] = useState<BulkEmailJob[]>([]);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(false);
-  const displayedJobs = activeJob ? [activeJob, ...jobs.filter(job => job.id !== activeJob.id)] : jobs;
+  const [before, setBefore] = useState<string | null>(null);
+  const [previous, setPrevious] = useState<(string | null)[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const displayedJobs = (activeJob ? [activeJob, ...jobs.filter(job => job.id !== activeJob.id)] : jobs)
+    .filter(job => !purposeFilter || job.purpose === purposeFilter);
+  useEffect(() => { setBefore(null); setPrevious([]); }, [revision]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    void bulkEmailRequest<{ jobs: BulkEmailJob[] }>({ action: 'list' }, controller.signal)
-      .then(data => { if (!controller.signal.aborted) { setJobs(data.jobs); setError(''); } })
+    void bulkEmailRequest<{ jobs: BulkEmailJob[]; nextCursor?: string | null }>({ action: 'list', ...(before ? { before } : {}) }, controller.signal)
+      .then(data => { if (!controller.signal.aborted) { setJobs(data.jobs); setNextCursor(data.nextCursor || null); setError(''); } })
       .catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Could not load email history.'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [revision, refresh]);
+  }, [revision, refresh, before]);
 
   const resume = async (job: BulkEmailJob, retry: boolean) => {
     setError('');
@@ -43,27 +51,28 @@ export default function BulkEmailHistory({ revision, disabled, activeJob, eventS
 
   return <section className="mt-6 border-t border-gray-200 pt-4">
     <div className="flex justify-between items-center gap-3 mb-3">
-      <h3 className="text-base font-semibold text-gray-900">Recent Email Sends</h3>
+      <h3 className="text-base font-semibold text-gray-900">{title}</h3>
       <div className="flex items-center gap-2">
       {disabled && <button type="button" onClick={onPause}
         className="text-xs border border-gray-300 rounded-lg px-3 py-2 inline-flex items-center gap-2">
         <FontAwesomeIcon icon={faPause} />Pause
       </button>}
       <button type="button" title="Refresh email history" aria-label="Refresh email history"
-        disabled={disabled || loading} onClick={() => setRefresh(value => value + 1)}
+        disabled={disabled || loading} onClick={() => { setBefore(null); setPrevious([]); setRefresh(value => value + 1); }}
         className="h-9 w-9 border border-gray-300 rounded-lg disabled:opacity-50">
         <FontAwesomeIcon icon={faRotateRight} />
       </button>
       </div>
     </div>
     {error && <p role="alert" className="text-sm text-red-700 mb-3">{error}</p>}
-    {!loading && !error && displayedJobs.length === 0 && <p className="text-sm text-gray-500">No email sends yet.</p>}
+    {!loading && !error && displayedJobs.length === 0 && <p className="text-sm text-gray-500">{jobs.length || previous.length ? 'No matching sends on this page.' : 'No email sends yet.'}</p>}
     <div className="divide-y divide-gray-200">
       {displayedJobs.map(job => <div key={job.id} className="py-3 space-y-2">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 break-words">
-            <p className="text-sm font-semibold text-gray-900">{job.subject}</p>
+            <p className="text-sm font-semibold text-gray-900">{job.isTest ? 'TEST / ' : ''}{job.subject.replace(/^\[TEST\]\s*/, '')}</p>
             <p className="text-xs text-gray-500">{new Date(job.createdAt).toLocaleString()} / {job.status.replace(/_/g, ' ')}</p>
+            {job.audienceLabel && <p className="text-xs text-gray-500 break-words">{job.audienceLabel}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
             {(job.pending > 0 || job.sending > 0 || (job.purpose === 'event_publish' && job.sent > 0 && !job.failed && !job.unknown && job.eventId && eventStatuses[job.eventId] === 'draft')) &&
@@ -86,6 +95,14 @@ export default function BulkEmailHistory({ revision, disabled, activeJob, eventS
           </ul>
         </details>}
       </div>)}
+    </div>
+    <div className="flex justify-end gap-2 mt-3">
+      <button type="button" title="Newer sends" aria-label="Newer sends" disabled={disabled || loading || !previous.length}
+        onClick={() => { setBefore(previous[previous.length - 1]); setPrevious(previous.slice(0, -1)); }}
+        className="h-9 w-9 border border-gray-300 rounded-lg disabled:opacity-50"><FontAwesomeIcon icon={faChevronLeft} /></button>
+      <button type="button" title="Older sends" aria-label="Older sends" disabled={disabled || loading || !nextCursor}
+        onClick={() => { setPrevious([...previous, before]); setBefore(nextCursor); }}
+        className="h-9 w-9 border border-gray-300 rounded-lg disabled:opacity-50"><FontAwesomeIcon icon={faChevronRight} /></button>
     </div>
   </section>;
 }

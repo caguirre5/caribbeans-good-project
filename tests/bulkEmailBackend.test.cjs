@@ -75,6 +75,7 @@ function setup({ withSdk = false } = {}) {
   vm.runInNewContext(source, { module, Buffer, setTimeout, console: { warn() {}, error() {} },
     require: name => {
       if (name === 'node:crypto') return crypto;
+      if (name === './broadcastManager') return require('../docs/backend/Backend Str/Main/routes/broadcastManager');
       if (name === 'aws-sdk') return { SES: class { constructor(options) { state.clientConfig = options; return sender; } } };
       throw new Error(`Unexpected dependency: ${name}`);
     } });

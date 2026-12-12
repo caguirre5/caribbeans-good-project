@@ -1,0 +1,9 @@
+Social icon artwork: Font Awesome Free by Fonticons, Inc.
+Source: https://fontawesome.com/
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+The Instagram, Facebook, LinkedIn and YouTube icons were exported from the
+project's existing @fortawesome/free-brands-svg-icons package, recolored
+#19462b, rasterized, and padded to 64x64 PNG images.
+Brand names and marks belong to their respective owners.

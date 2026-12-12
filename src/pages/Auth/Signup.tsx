@@ -9,6 +9,7 @@ import {
 import { auth, db } from '../../firebase/firebase';
 import { useNavigate } from 'react-router-dom';
 import { doc, setDoc } from 'firebase/firestore';
+import { accessRequestNotification } from '../../utils/internalNotifications';
 
 import GoogleLogo from '../../assets/Google.png';
 import CaribbeanLogo from '../../assets/green_logo_icon.png';
@@ -111,6 +112,7 @@ const Signup: React.FC = () => {
               body: JSON.stringify({
                 recipientEmail: recipient,
                 alertMessage: `A new user signed up using email and password: ${email}. Check the admin panel to manage their access request.`,
+                notification: accessRequestNotification(email, `${firstName} ${lastName}`.trim(), 'Email and password'),
               }),
             }
           );
@@ -192,6 +194,7 @@ const Signup: React.FC = () => {
               body: JSON.stringify({
                 recipientEmail: recipient,
                 alertMessage: `A new user signed up with Google: ${user.email}. Check the admin panel to manage their access request.`,
+                notification: accessRequestNotification(user.email || '', user.displayName || '', 'Google'),
               }),
             }
           );

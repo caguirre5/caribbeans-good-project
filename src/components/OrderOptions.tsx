@@ -13,6 +13,7 @@ import {
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchReadableInventoryDocs } from '../utils/inventoryVisibility';
+import type { InternalNotification } from '../utils/internalNotifications';
 import {
   buildRulesFromSheetValues,
   calcDeliveryFeeByTariff,
@@ -1474,16 +1475,34 @@ const handleVarietySelect = (value: string) => {
           `Items:\n${lines}${body.items.length > 5 ? `\n(+${body.items.length - 5} more)` : ''}\n\n` +
           `Please review and approve in the admin dashboard.`;
 
+        const notification: InternalNotification = {
+          category: 'Orders', title: 'New order pending approval',
+          summary: 'A new order has been submitted and is waiting for review.',
+          rows: [
+            { label: 'Order reference', value: createdOrder.orderNoShort || createdOrder.orderId, emphasis: true },
+            { label: 'Customer', value: body.customerName || '(No name)' },
+            { label: 'Email', value: body.customerEmail || '' },
+            { label: 'Created by admin', value: isAdmin ? currentUser?.email || currentUser?.uid || 'Yes' : 'No' },
+            { label: 'Customer confirmation email', value: shouldSendCustomerEmail ? 'Sent' : 'Skipped by admin' },
+            { label: 'Preferred delivery', value: body.preferredDeliveryDate || 'Not specified' },
+            { label: 'Fulfilment', value: body.deliveryMethod },
+            { label: 'Status', value: 'Pending approval', emphasis: true, tone: 'warning' },
+          ],
+          sections: [{ title: 'Items', body: `${lines}${body.items.length > 5 ? `\n(+${body.items.length - 5} more)` : ''}` }],
+          actionLabel: 'Review order',
+        };
+
         await Promise.all(
           adminEmails.map(async (email) => {
             try {
-              await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}/email/sendEmailMessage`, {
+              await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}/resourcelibray/sendalert`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   recipientEmail: email,
                   subject: 'New order pending approval',
-                  message,
+                  alertMessage: message,
+                  notification,
                 }),
               });
               console.log(`✅ Email sent to ${email}`);

@@ -84,6 +84,15 @@ test('accepts a public frontend build with assets and legal text', async (t) => 
   assert.equal(files.length, 4);
 });
 
+test('accepts the public social icons used by the email footer', async (t) => {
+  const { checkOutput } = await checks;
+  const icons = Object.fromEntries(['instagram', 'facebook', 'linkedin', 'youtube'].map(name => [
+    `email/social/${name}.png`, fs.readFileSync(path.join(root, `public/email/social/${name}.png`)),
+  ]));
+  const files = checkOutput(build(t, icons));
+  for (const name of Object.keys(icons)) assert.ok(files.includes(name));
+});
+
 for (const name of [
   '.env', '.env.production', 'assets/.env.local', 'private.pem', 'private.key',
   'index.js.map', 'credentials', 'serviceAccountKey.json', 'service-account.json',

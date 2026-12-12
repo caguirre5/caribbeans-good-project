@@ -4,6 +4,7 @@ const { s3, ses } = require('../config/awsConfig');
 const multer = require('multer');
 const upload = multer();
 const { v4: uuidv4 } = require('uuid');
+const { renderInternalEmail, buildInternalDocxEmail } = require('./internalEmailTemplate');
 
 const router = express.Router();
 
@@ -41,6 +42,13 @@ ${message}
       Charset: 'UTF-8',
     },
     Body: {
+      Html: {
+        Data: renderInternalEmail({ category: 'Contact', title: 'New contact message',
+          summary: 'A new message has been received through the website contact form.',
+          rows: [{ label: 'Name', value: `${firstName} ${lastName}` }, { label: 'Email', value: email }],
+          sections: [{ title: 'Message', body: message }], actionLabel: 'Open admin portal' }).html,
+        Charset: 'UTF-8',
+      },
       Text: {
         Data: `
 You have received a new message through the contact form.
@@ -75,39 +83,9 @@ This message was sent from the website contact form.
 // -----------------------------------------------------
 
 const buildRawEmailDocx = (recipientEmail, clientEmail, fileBuffer) => {
-  const boundary = `----=_Part_${Date.now()}`;
-  const base64Content = fileBuffer.toString('base64');
-
-  const rawEmail = [
-    `From: info@caribbeangoods.co.uk`,
-    `To: ${recipientEmail}`,
-    `Subject: Coffee Supply Agreement (.docx)`,
-    `MIME-Version: 1.0`,
-    `Content-Type: multipart/mixed; boundary="${boundary}"`,
-    ``,
-
-    `--${boundary}`,
-    `Content-Type: text/plain; charset=UTF-8`,
-    `Content-Transfer-Encoding: 7bit`,
-    ``,
-    `Attached is the Coffee Supply Agreement document in .docx format.`,
-    ``,
-    `Cliente: ${clientEmail}`,
-    ``,
-
-    `--${boundary}`,
-    `Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name="CoffeeAgreement.docx"`,
-    `Content-Disposition: attachment; filename="CoffeeAgreement.docx"`,
-    `Content-Transfer-Encoding: base64`,
-    ``,
-    base64Content,
-    ``,
-
-    `--${boundary}--`,
-    ``,
-  ].join('\n');
-
-  return rawEmail;
+  return buildInternalDocxEmail({ recipientEmail, clientEmail, fileBuffer, fileName: 'CoffeeAgreement.docx',
+    subject: 'Coffee Supply Agreement (.docx)', summary: 'A client has requested a coffee supply agreement. The document is attached.',
+    plainText: `Attached is the Coffee Supply Agreement document in .docx format.\n\nCliente: ${clientEmail}` });
 };
 
 router.post('/sendcontractdocx', async (req, res) => {
@@ -301,7 +279,9 @@ const buildRawEmail = (recipientEmail, pdfFile) => {
 router.post('/sendalert', async (req, res) => {
   console.log("Petición realizada para enviar alerta por correo");
 
-  const { recipientEmail, alertMessage } = req.body;
+  const { recipientEmail, alertMessage, subject, notification } = req.body;
+  const internalEmail = renderInternalEmail({ category: 'Access requests', title: 'New access request',
+    summary: alertMessage || '', ...notification });
 
   const emailParams = {
     Source: 'info@caribbeangoods.co.uk', // Dirección verificada en Amazon SES
@@ -310,12 +290,13 @@ router.post('/sendalert', async (req, res) => {
     },
     Message: {
       Subject: {
-        Data: 'User has signed up', // Asunto del correo
+        Data: subject || 'User has signed up', // Preserve the existing access-alert subject.
         Charset: 'UTF-8',
       },
       Body: {
+        Html: { Data: internalEmail.html, Charset: 'UTF-8' },
         Text: {
-          Data: alertMessage, // Cuerpo del correo en texto plano
+          Data: alertMessage || internalEmail.text,
           Charset: 'UTF-8',
         },
       },

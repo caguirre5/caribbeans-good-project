@@ -89,9 +89,10 @@ Focused mocked tests (no SES/Firebase network calls):
 node --test tests/bulkEmailBackend.test.cjs tests/bulkEmail.test.cjs tests/sendCustomEmailBackend.test.cjs
 ```
 
-These tests and the application have not been executed during this change.
-Publishing via the workflow will run the focused tests before building.
+The focused mocked sender tests have been executed without service calls.
+Publishing via the workflow also runs the focused tests before building.
 Before a real send, check the intended eligible audience and the SES account
 limits. A real broadcast requires an explicit admin confirmation in the panel.
-This work does not add an independent marketing/newsletter composer or consent
-management; the UI remains tied to events and their reminders.
+The Broadcasts extension adds a separate structured composer and recipient
+groups; see `docs/broadcasts.md` and its updated three-file deployment order.
+Marketing consent/subscription management is not included.

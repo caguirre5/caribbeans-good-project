@@ -6,6 +6,7 @@ import { collection, doc, getFirestore } from "firebase/firestore";
 import { useAuth } from "../contexts/AuthContext";
 import { fetchReadableInventoryDocs } from "../utils/inventoryVisibility";
 import { createSampleRequest, MAX_SAMPLES, recordSampleNotifications, snapshotSampleItem, type SampleItem } from "../utils/sampleRequests";
+import type { InternalNotification } from '../utils/internalNotifications';
 
 type SampleCoffee = {
   id: string;
@@ -171,77 +172,29 @@ const SampleForm: React.FC<SampleFormProps> = ({ onClose, onSubmittingChange }) 
   // =============================
   // 3) Construir HTML de correos
   // =============================
-  const buildAdminEmailHTML = (items: SampleSelection[] = selections, requestNo = "") => {
-    const itemsRows = buildSampleRows(items);
-
-    const addressHtml = `
-      ${escapeHtml(addrLine1)}${addrLine2 ? ", " + escapeHtml(addrLine2) : ""}<br/>
-      ${escapeHtml(city)}${city && region ? ", " : ""}${escapeHtml(region)}<br/>
-      ${escapeHtml(postcode)}${postcode && country ? ", " : ""}${escapeHtml(country)}
-    `;
-
-    return `
-      <html>
-        <body style="font-family: Arial, sans-serif; line-height:1.6; color:#111;">
-          <h2 style="margin:0 0 10px;">New sample request</h2>
-          <p>A new sample request has been saved in the Caribbean Goods portal and is awaiting dispatch.</p>
-          <p><b>Request:</b> ${escapeHtml(requestNo)}<br/><b>Status:</b> Pending</p>
-          <p>Go to <b>Admin &gt; Samples</b> to review the request, coordinate shipment, and mark it as dispatched once sent.</p>
-          <p style="margin:16px 0;">
-            <a href="https://caribbeangoods.co.uk/Portal" style="display:inline-block;padding:10px 16px;background:#044421;color:#fff;text-decoration:none;border-radius:6px;">Open Caribbean Goods portal</a>
-          </p>
-
-          <h3 style="margin:16px 0 8px;">Customer</h3>
-          <p style="margin:0 0 4px;">
-            <b>Name:</b> ${escapeHtml(name) || "(No name)"}
-          </p>
-          <p style="margin:0 0 4px;">
-            <b>Email:</b> ${escapeHtml(email)}
-          </p>
-          <p style="margin:0 0 4px;">
-            <b>Phone:</b> ${escapeHtml(phone) || "(not provided)"}
-          </p>
-
-          <h3 style="margin:16px 0 8px;">Shipping address</h3>
-          <p style="margin:0 0 8px;">${addressHtml}</p>
-
-          ${
-            notes.trim()
-              ? `<p style="margin:0 0 16px;"><b>Notes:</b> ${escapeHtml(notes.trim())}</p>`
-              : ""
-          }
-
-          <h3 style="margin:16px 0 8px;">Sample type</h3>
-          <p style="margin:0 0 8px;">
-            <b>Requested as:</b> ${sampleType}
-          </p>
-
-
-          <h3 style="margin:16px 0 8px;">Samples requested</h3>
-          <table cellspacing="0" cellpadding="0" style="border-collapse:collapse; width:100%; margin:12px 0;">
-            <thead>
-              <tr style="background:#f8f8f8;">
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:left;">Variety</th>
-                <th style="padding:6px 8px;border:1px solid #eee;text-align:right;">Sample bags</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                itemsRows ||
-                `<tr><td colspan="2" style="padding:6px 8px;border:1px solid #eee;">No items</td></tr>`
-              }
-            </tbody>
-          </table>
-
-          <p style="margin-top:16px;">
-            Manage this request in Admin &gt; Samples. The full request details are also included above for your reference.
-          </p>
-
-          <p style="margin-top:24px;">— Sample requests, Caribbean Goods portal</p>
-        </body>
-      </html>
-    `;
-  };
+  const buildAdminNotification = (items: SampleSelection[] = selections, requestNo = ""): InternalNotification => ({
+    category: 'Samples', title: 'New sample request',
+    summary: 'A new sample request has been saved in the Caribbean Goods portal and is awaiting dispatch.',
+    rows: [
+      { label: 'Request reference', value: requestNo, emphasis: true },
+      { label: 'Customer', value: name || '(No name)' },
+      { label: 'Email', value: email },
+      { label: 'Phone', value: phone || '(not provided)' },
+      { label: 'Sample type', value: sampleType },
+      { label: 'Status', value: 'Pending', emphasis: true, tone: 'warning' },
+    ],
+    sections: [
+      { title: 'Shipping address', body: [addrLine1, addrLine2, city, region, postcode, country].filter(Boolean).join('\n') },
+      ...(notes.trim() ? [{ title: 'Notes', body: notes.trim() }] : []),
+      { title: 'Samples requested', body: items.map(item => [
+        item.variety || item.varietyName,
+        `Farm: ${item.farm || '-'}`, `Region: ${item.region || '-'}`,
+        `Harvest year: ${item.harvestYear || '-'}`, `Process: ${item.process || '-'}`,
+        `Tasting notes: ${item.tastingNotes || '-'}`, `Sample bags: ${item.quantity}`,
+      ].join('\n')).join('\n\n') || 'No items' },
+    ],
+    actionLabel: 'Review sample request',
+  });
 
   const buildCustomerEmailHTML = (items: SampleSelection[] = selections) => {
     const itemsRows = buildSampleRows(items);
@@ -369,12 +322,13 @@ const SampleForm: React.FC<SampleFormProps> = ({ onClose, onSubmittingChange }) 
           const token = await currentUser.getIdToken();
           const emails = [
             ...adminEmails.map((recipientEmail) => ({
-              recipientEmail, subject: `New sample request ${requestNo} from ${name || "customer"}`, html: buildAdminEmailHTML(saved.items, requestNo),
+              recipientEmail, subject: `New sample request ${requestNo} from ${name || "customer"}`,
+              notification: buildAdminNotification(saved.items, requestNo), route: '/resourcelibray/sendalert',
             })),
-            { recipientEmail: currentUser.email, subject: "We've received your sample request", html: buildCustomerEmailHTML(saved.items) },
+            { recipientEmail: currentUser.email, subject: "We've received your sample request", html: buildCustomerEmailHTML(saved.items), route: '/email/sendCustomEmail' },
           ];
-          const results = await Promise.allSettled(emails.map(async (message) => {
-            const response = await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}/email/sendCustomEmail`, {
+          const results = await Promise.allSettled(emails.map(async ({ route, ...message }) => {
+            const response = await fetch(`${import.meta.env.VITE_FULL_ENDPOINT}${route}`, {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
               body: JSON.stringify(message),

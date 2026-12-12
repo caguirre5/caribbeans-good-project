@@ -184,7 +184,8 @@ function formSetup({ saveFailure, emailFailure = false, duplicate = false, saveG
     createSampleRequest: async () => { events.push('save'); await saveGate; if (saveFailure) throw saveFailure; return { id: 'sample123', created: !duplicate, items: [] }; },
     fetch: async (url, options) => { events.push('email'); messages.push({ url, ...JSON.parse(options.body) }); return { ok: !emailFailure, status: 500 }; },
     recordSampleNotifications: async (_, __, failed) => { events.push('notifications'); await notificationGate; state.failed = failed.length; },
-    buildAdminEmailHTML: (_, requestNo) => `admin:${requestNo}`, buildCustomerEmailHTML: () => 'customer-confirmation', AbortSignal,
+    buildAdminNotification: (_, requestNo) => ({ title: 'New sample request', rows: [{ label: 'Request reference', value: requestNo }] }),
+    buildCustomerEmailHTML: () => 'customer-confirmation', AbortSignal,
     alert: (message) => { throw new Error(message); }, console: { error: () => {} },
   };
   for (const name of ['Status', 'ErrorMessage', 'NotificationWarning', 'SavedRequestNo', 'Selections', 'SelectedVariety', 'Amount', 'StockAvailable', 'SampleType', 'Notes']) context[`set${name}`] = (value) => { state[name] = value; };
@@ -253,7 +254,7 @@ test('failed persistence retains selections and customer fields for correction o
 function emailSetup(items) {
   const source = ts.createSourceFile('SampleForm.tsx', fs.readFileSync(path.join(__dirname, '../src/components/SampleForm.tsx'), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = [];
-  const names = ['escapeHtml', 'buildSampleRows', 'buildAdminEmailHTML', 'buildCustomerEmailHTML'];
+  const names = ['escapeHtml', 'buildSampleRows', 'buildAdminNotification', 'buildCustomerEmailHTML'];
   function visit(node) {
     if (ts.isVariableDeclaration(node) && names.includes(node.name.getText(source))) {
       declarations.push(`const ${node.name.getText(source)} = ${node.initializer.getText(source)};`);
@@ -263,7 +264,8 @@ function emailSetup(items) {
   visit(source);
   assert.equal(declarations.length, names.length);
   const code = ts.transpileModule(declarations.join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
-  return vm.runInNewContext(`${code}\n({ admin: buildAdminEmailHTML, customer: buildCustomerEmailHTML });`, {
+  return vm.runInNewContext(`${code}\n({ admin: (items, requestNo) => renderInternalEmail(buildAdminNotification(items, requestNo)).html, customer: buildCustomerEmailHTML });`, {
+    renderInternalEmail: require('../docs/backend/Backend Str/Main/routes/internalEmailTemplate').renderInternalEmail,
     selections: items, name: 'Customer', email: 'customer@example.com', phone: '+44 1234',
     addrLine1: '1 Road', addrLine2: 'Unit 2', city: 'Glasgow', region: 'Scotland', postcode: 'G1', country: 'United Kingdom',
     notes: 'Please ring the bell', sampleType: 'Roasted',
@@ -277,7 +279,7 @@ test('both sample emails include all coffee details, quantity and shipping infor
     for (const value of ['Farm:', 'Region:', 'Harvest year:', 'Process:', 'Tasting notes:', 'Bourbon', 'Antigua', '2026', 'Washed', 'Chocolate', 'Roasted', '1 Road', 'Unit 2', 'Glasgow', 'Scotland', 'G1', 'United Kingdom', 'Please ring the bell']) {
       assert.ok(html.includes(value), `Missing email content: ${value}`);
     }
-    assert.match(html, />2<\/td>/);
+    assert.match(html, /(?:>2<\/td>|Sample bags: 2)/);
   }
 });
 
@@ -285,9 +287,10 @@ test('staff email identifies the saved request and directs staff to Admin Sample
   const templates = emailSetup([]);
   const admin = templates.admin([], 'S-SAMPLE12');
   assert.match(admin, /S-SAMPLE12/);
-  assert.match(admin, /Admin &gt; Samples/);
-  assert.match(admin, /href="https:\/\/caribbeangoods\.co\.uk\/Portal"/);
-  assert.match(admin, /Status:<\/b> Pending/);
+  assert.match(admin, /Review sample request/);
+  assert.match(admin, /Internal notification/);
+  assert.match(admin, /href="https:\/\/www\.caribbeangoods\.co\.uk\/Portal"/);
+  assert.match(admin, />Pending<\/td>/);
   assert.doesNotMatch(templates.customer(), /Admin &gt; Samples/);
 });
 
@@ -301,7 +304,7 @@ test('coffee email details escape HTML and handle empty optional metadata', () =
   assert.match(html, /Farm &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /A &amp; B/);
   assert.match(html, /&quot;Honey&quot;/);
-  assert.match(html, /Region:<\/b> -/);
+  assert.match(html, /Region: -/);
   assert.match(html, /S-&lt;unsafe&gt;/);
 });
 
@@ -313,8 +316,11 @@ test('submission sends one notification per staff recipient with reference and p
   ]);
   for (const message of form.messages.slice(0, 3)) {
     assert.match(message.subject, /S-SAMPLE12/);
-    assert.equal(message.html, 'admin:S-SAMPLE12');
-    assert.equal(message.url, 'https://backend.example.com/email/sendCustomEmail');
+    assert.equal(message.notification.rows[0].value, 'S-SAMPLE12');
+    assert.equal(message.html, undefined);
+    assert.equal(message.url, 'https://backend.example.com/resourcelibray/sendalert');
   }
   assert.equal(form.messages[3].html, 'customer-confirmation');
+  assert.equal(form.messages[3].notification, undefined);
+  assert.equal(form.messages[3].url, 'https://backend.example.com/email/sendCustomEmail');
 });

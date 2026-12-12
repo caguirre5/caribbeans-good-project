@@ -4,6 +4,7 @@ import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut, GoogleAuth
 import { auth, db } from '../../firebase/firebase';
 import { useNavigate } from 'react-router-dom';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { accessRequestNotification } from '../../utils/internalNotifications';
 
 import GoogleLogo from '../../assets/Google.png'
 import CaribbeanLogo from '../../assets/green_logo_icon.png'
@@ -125,6 +126,7 @@ const Login: React.FC = () => {
               body: JSON.stringify({
                 recipientEmail: email,
                 alertMessage: `A new user signed up with Google: ${user.email}. Check the admin panel to manage their access request.`,
+                notification: accessRequestNotification(user.email || '', user.displayName || '', 'Google'),
               }),
             });
 

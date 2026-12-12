@@ -1,0 +1,90 @@
+/* Admin form baseline: EventsManager and docs/admin-ui-standard.md. */
+.admin-form {
+  --admin-form-primary: #044421;
+  --admin-form-primary-hover: #06603a;
+  --admin-form-text: #111827;
+  --admin-form-label: #374151;
+  --admin-form-muted: #6b7280;
+  --admin-form-border: #d1d5db;
+  --admin-form-divider: #e5e7eb;
+  --admin-form-control-height: 40px;
+  --admin-form-icon-size: 36px;
+  --admin-form-radius: 8px;
+  --admin-form-focus: rgb(4 68 33 / .25);
+  color: var(--admin-form-text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0;
+  min-width: 0;
+}
+.admin-form *, .admin-form *::before, .admin-form *::after { box-sizing: border-box; }
+.admin-form-surface {
+  width: 100%; padding: 16px; background: #fff;
+  border: 1px solid var(--admin-form-divider);
+  border-radius: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / .05);
+}
+.admin-form label {
+  display: grid; gap: 4px; min-width: 0; color: var(--admin-form-label);
+  font-size: 12px; font-weight: 600; line-height: 16px;
+}
+/* Keep the base selector weaker than focus and disabled states. */
+.admin-form input:where(:not([type='checkbox']):not([type='radio'])),
+.admin-form select, .admin-form textarea {
+  width: 100%; min-width: 0; border: 1px solid var(--admin-form-border);
+  border-radius: var(--admin-form-radius); padding: 0 12px; background: #fff;
+  color: var(--admin-form-text); font-family: inherit; font-size: 14px;
+  font-weight: 400; line-height: 20px;
+}
+.admin-form input:where(:not([type='checkbox']):not([type='radio'])),
+.admin-form select { height: var(--admin-form-control-height); }
+.admin-form textarea { min-height: 90px; padding-block: 8px; resize: vertical; }
+.admin-form input::placeholder, .admin-form textarea::placeholder { color: #9ca3af; }
+.admin-form input:focus, .admin-form select:focus, .admin-form textarea:focus {
+  outline: none; border-color: rgb(4 68 33 / .4);
+  box-shadow: 0 0 0 2px var(--admin-form-focus);
+}
+.admin-form input[type='checkbox'], .admin-form input[type='radio'] {
+  accent-color: var(--admin-form-primary); width: 16px; height: 16px; flex: none;
+}
+.admin-form button {
+  min-height: var(--admin-form-control-height); min-width: var(--admin-form-icon-size);
+  padding: 8px 16px; border: 1px solid var(--admin-form-border);
+  border-radius: var(--admin-form-radius); background: #fff;
+  color: var(--admin-form-label); font-family: inherit; font-size: 14px;
+  font-weight: 500; line-height: 20px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  transition: background-color 150ms, border-color 150ms, color 150ms;
+}
+.admin-form button:hover:not(:disabled) { background: #f9fafb; }
+.admin-form button[aria-label] {
+  width: var(--admin-form-icon-size); height: var(--admin-form-icon-size);
+  min-height: var(--admin-form-icon-size); padding: 0; flex: none;
+  border-color: var(--admin-form-divider); color: var(--admin-form-muted);
+}
+.admin-form button.admin-primary-button,
+.admin-form button[aria-current='page'], .admin-form button[aria-pressed='true'] {
+  background: var(--admin-form-primary); border-color: var(--admin-form-primary); color: #fff;
+}
+.admin-form button.admin-primary-button:hover:not(:disabled),
+.admin-form button[aria-current='page']:hover:not(:disabled),
+.admin-form button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--admin-form-primary-hover);
+}
+.admin-form button.admin-danger-button {
+  color: #dc2626; border-color: var(--admin-form-divider);
+}
+.admin-form button.admin-danger-button:hover:not(:disabled) {
+  background: #fef2f2; border-color: #fecaca;
+}
+.admin-form button:focus-visible {
+  outline: 2px solid var(--admin-form-focus); outline-offset: 2px;
+}
+.admin-form button:disabled {
+  background: #f3f4f6; color: #9ca3af; border-color: var(--admin-form-divider);
+  cursor: not-allowed; opacity: 1;
+}
+.admin-form input:disabled, .admin-form select:disabled, .admin-form textarea:disabled {
+  background: #f9fafb; color: var(--admin-form-muted); cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) { .admin-form button { transition: none; } }

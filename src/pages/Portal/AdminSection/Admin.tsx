@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
+import Loader from '../../../components/Loader';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faBars,
   faBox,
+  faBullhorn,
   faBriefcase,
   faCalendarDays,
   faChevronLeft,
@@ -30,6 +32,7 @@ import EventsManager from './EventsManager';
 import SystemLogs from './SystemLogs';
 import PortalRoleManager from './PortalRoleManager';
 import { useAuth } from '../../../contexts/AuthContext';
+const BroadcastsManager = lazy(() => import('./BroadcastsManager'));
 
 type AdminTab =
   | 'users'
@@ -42,6 +45,7 @@ type AdminTab =
   | 'teammembers'
   | 'companies'
   | 'events'
+  | 'broadcasts'
   | 'logs'
   | 'administrators';
 
@@ -54,6 +58,7 @@ const tabs: { id: AdminTab; label: string; description: string; icon: any }[] = 
   { id: 'samples', label: 'Samples', description: 'Requests and dispatches', icon: faBox },
   { id: 'logs', label: 'Logs', description: 'Actions and errors', icon: faClipboardList },
   { id: 'events', label: 'Events', description: 'Portal announcements', icon: faCalendarDays },
+  { id: 'broadcasts', label: 'Broadcasts', description: 'Messages and recipient groups', icon: faBullhorn },
   { id: 'companies', label: 'Companies', description: 'Company memberships', icon: faBriefcase },
   { id: 'groups', label: 'Groups', description: 'Exclusive access groups', icon: faLayerGroup },
   { id: 'projects', label: 'Projects', description: 'Impact counters', icon: faFolderTree },
@@ -187,6 +192,7 @@ const Dashboard: React.FC = () => {
           {activeTab === 'groups' && <GroupsManager />}
           {activeTab === 'companies' && <CompaniesManager />}
           {activeTab === 'events' && <EventsManager />}
+          {activeTab === 'broadcasts' && <Suspense fallback={<Loader label="Loading broadcasts..." />}><BroadcastsManager /></Suspense>}
           {activeTab === 'logs' && <SystemLogs />}
         </div>
       </div>

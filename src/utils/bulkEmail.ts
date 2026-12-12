@@ -20,6 +20,11 @@ export type BulkEmailJob = {
   status: string;
   busy: boolean;
   issues: { email: string; state: 'failed' | 'unknown'; error?: string; attempts: number }[];
+  isTest?: boolean;
+  draftId?: string | null;
+  draftRevision?: number | null;
+  templateVersion?: string | null;
+  audienceLabel?: string;
 };
 
 export async function bulkEmailRequest<T>(payload: Record<string, unknown>, signal?: AbortSignal): Promise<T> {

@@ -1,4 +1,5 @@
 const { createHash, randomUUID } = require('node:crypto');
+const createBroadcastManager = require('./broadcastManager');
 
 const JOBS = 'bulkEmailJobs';
 const LEASE_MS = 45000;
@@ -21,6 +22,8 @@ function summarize(id, job, busy = false) {
   const status = counts.sending ? 'processing' : counts.pending ? 'pending' : counts.unknown ? 'needs_review' :
     counts.failed ? 'partial' : counts.sent ? 'completed' : 'empty';
   return { version: 2, id, subject: job.subject, purpose: job.purpose, eventId: job.eventId,
+    isTest: job.isTest === true, draftId: job.draftId || null, draftRevision: job.draftRevision || null,
+    templateVersion: job.templateVersion || null, audienceLabel: job.audienceLabel || 'All eligible users',
     createdBy: job.createdBy, createdAt: job.createdAt, updatedAt: job.updatedAt,
     totalUsers: job.totalUsers, eligibleEmails: Object.keys(job.recipients).length,
     ...counts, status, busy, issues };
@@ -36,6 +39,7 @@ function definitelyRejected(error) {
 }
 
 module.exports = function createBulkEmailHandler({ admin, ses, sender, now = Date.now, wait = sleep }) {
+  const broadcasts = createBroadcastManager({ eligible, normalizeEmail, validId, summarize, now });
   // Disable SDK send retries: a lost response must not silently submit the same email twice.
   const getSender = () => {
     if (!sender) {
@@ -64,14 +68,23 @@ module.exports = function createBulkEmailHandler({ admin, ses, sender, now = Dat
     }
 
     const { action, jobId, subject, html, purpose = 'general', eventId = null } = req.body || {};
-    if (action === 'info') return res.json({ version: 2 });
+    if (action === 'info') return res.json({ version: 2, capabilities: ['broadcasts-v1', 'broadcasts-direct-v1'] });
     const jobs = db.collection(JOBS);
     const control = db.collection('bulkEmailControl').doc('sender');
     let ownedLease;
     try {
+      if (broadcasts.supports(action)) return await broadcasts.handle({ body: req.body, db, admin, actor }, res);
       if (action === 'list') {
-        const snapshot = await jobs.orderBy('createdAt', 'desc').limit(10).get();
-        return res.json({ version: 2, jobs: snapshot.docs.map(doc => summarize(doc.id, doc.data())) });
+        let query = jobs.orderBy('createdAt', 'desc');
+        if (req.body.before) {
+          if (!validId(req.body.before)) return res.status(400).json({ error: 'Invalid history cursor.' });
+          const cursor = await jobs.doc(req.body.before).get();
+          if (!cursor.exists) return res.status(400).json({ error: 'Refresh email history before loading older sends.' });
+          query = query.startAfter(cursor);
+        }
+        const snapshot = await query.limit(10).get();
+        return res.json({ version: 2, jobs: snapshot.docs.map(doc => summarize(doc.id, doc.data())),
+          nextCursor: snapshot.docs.length === 10 ? snapshot.docs[snapshot.docs.length - 1].id : null });
       }
       if (!['start', 'status', 'process', 'retry'].includes(action) || !validId(jobId)) {
         return res.status(400).json({ error: 'A valid action and jobId are required.' });
@@ -118,6 +131,9 @@ module.exports = function createBulkEmailHandler({ admin, ses, sender, now = Dat
 
       const snapshot = await ref.get();
       if (!snapshot.exists) return res.status(404).json({ error: 'Email send not found.' });
+      if (snapshot.data().isTest && snapshot.data().createdBy !== actor.uid) {
+        return res.status(403).json({ error: 'Only the initiating administrator can run this test send.' });
+      }
       if (action === 'status') return res.json(summarize(jobId, snapshot.data()));
       const initial = summarize(jobId, snapshot.data());
       if (!initial.pending && !initial.sending && (action !== 'retry' || !initial.failed)) return res.json(initial);
@@ -166,7 +182,13 @@ module.exports = function createBulkEmailHandler({ admin, ses, sender, now = Dat
         if (!entry) break;
         const [key, recipient] = entry;
         const user = (await db.collection('users').doc(recipient.userId).get()).data();
-        const skip = !eligible(user) || normalizeEmail(user.email) !== recipient.email;
+        let skip = !eligible(user) || normalizeEmail(user.email) !== recipient.email;
+        if (job.isTest) {
+          const account = await admin.auth().getUser(recipient.userId);
+          skip = recipient.userId !== job.createdBy || user?.isActive !== true || user.disabled === true ||
+            !Array.isArray(user.roles) || !user.roles.includes('admin') || account.disabled ||
+            !account.emailVerified || normalizeEmail(account.email) !== recipient.email;
+        }
         const lock = (await control.get()).data();
         const delay = Math.max(0, (lock?.nextSendAt || 0) - now());
         if (!skip && now() + delay >= deadline) break;
@@ -191,7 +213,10 @@ module.exports = function createBulkEmailHandler({ admin, ses, sender, now = Dat
         try {
           const response = await getSender().sendEmail({
             Source: 'info@caribbeangoods.co.uk', Destination: { ToAddresses: [recipient.email] },
-            Message: { Subject: { Data: job.subject, Charset: 'UTF-8' }, Body: { Html: { Data: job.html, Charset: 'UTF-8' } } },
+            Message: { Subject: { Data: job.subject, Charset: 'UTF-8' }, Body: {
+              Html: { Data: job.html, Charset: 'UTF-8' },
+              ...(job.text ? { Text: { Data: job.text, Charset: 'UTF-8' } } : {}),
+            } },
           }).promise();
           result = response.MessageId ? { state: 'sent', messageId: response.MessageId, error: null } :
             { state: 'unknown', error: 'SES returned no confirmation identifier.' };
