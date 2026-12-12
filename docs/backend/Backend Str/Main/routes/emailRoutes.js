@@ -2,6 +2,7 @@ const express = require('express');
 const { ses } = require('../config/awsConfig');
 
 const admin = require('firebase-admin');
+const createBulkEmailHandler = require('./bulkEmailSender');
 
 const router = express.Router();
 
@@ -226,116 +227,6 @@ router.post('/sendCustomEmail', async (req, res) => {
   }
 });
 
-router.post('/sendCustomEmailToAllUsers', async (req, res) => {
-  console.log('📩 Petición para envío masivo a usuarios activos, verificados y no deshabilitados');
-
-  const { subject, html } = req.body || {};
-
-  if (!subject || !html) {
-    return res.status(400).send('subject and html are required');
-  }
-
-  try {
-    const snap = await admin.firestore().collection('users').get();
-
-    const emails = [];
-
-    snap.forEach((docSnap) => {
-      const data = docSnap.data() || {};
-
-      const email = (data.email || '').toString().trim().toLowerCase();
-      const isActive = data.isActive === true;
-      const emailVerified = data.emailVerified === true;
-      const notDisabled = data.disabled !== true; // 🔥 nuevo filtro
-
-      if (
-        email &&
-        email.includes('@') &&
-        email.includes('.') &&
-        isActive &&
-        emailVerified &&
-        notDisabled
-      ) {
-        emails.push(email);
-      }
-    });
-
-    const uniqueEmails = Array.from(new Set(emails));
-
-    if (uniqueEmails.length === 0) {
-      return res.status(200).json({
-        message: 'No eligible user emails found',
-        totalUsers: snap.size,
-        eligibleEmails: 0,
-        sent: 0,
-        failed: 0,
-      });
-    }
-
-    const sendOne = async (recipientEmail) => {
-      const emailParams = {
-        Source: 'info@caribbeangoods.co.uk',
-        Destination: {
-          ToAddresses: [recipientEmail],
-        },
-        Message: {
-          Subject: { Data: subject, Charset: 'UTF-8' },
-          Body: {
-            Html: { Data: html, Charset: 'UTF-8' },
-          },
-        },
-      };
-
-      return ses.sendEmail(emailParams).promise();
-    };
-
-    const CONCURRENCY = 5;
-
-    let sent = 0;
-    const failed = [];
-
-    for (let i = 0; i < uniqueEmails.length; i += CONCURRENCY) {
-      // const batch = uniqueEmails.slice(i, i + CONCURRENCY);
-      
-
-      const batch = ['caguirre.dt@gmail.com','',''];
-      const results = await Promise.allSettled(
-        batch.map((email) => sendOne(email))
-      );
-
-      results.forEach((r, idx) => {
-        const email = batch[idx];
-
-        if (r.status === 'fulfilled') {
-          sent += 1;
-        } else {
-          console.error('❌ Error enviando a', email, r.reason);
-          failed.push({
-            email,
-            error:
-              r.reason && r.reason.message
-                ? r.reason.message
-                : String(r.reason),
-          });
-        }
-      });
-      break;
-    }
-
-    console.log(`✅ Envío masivo terminado. Sent: ${sent} / Failed: ${failed.length}`);
-
-    return res.status(200).json({
-      message: 'Bulk custom email finished',
-      totalUsers: snap.size,
-      eligibleEmails: uniqueEmails.length,
-      sent,
-      failed: failed.length,
-      failedList: failed,
-    });
-  } catch (err) {
-    console.error('❌ Error en envío masivo:', err);
-    return res.status(500).send('Error sending bulk custom email');
-  }
-});
+router.post('/sendCustomEmailToAllUsers', createBulkEmailHandler({ admin, ses }));
 
 module.exports = router;

@@ -65,6 +65,7 @@ function setup(Composer) {
         return { uid: token, ...(token === 'claimAdmin' ? { admin: true } : {}) };
       } }) };
       if (name === '../config/awsConfig') return { s3, ses };
+      if (name === './bulkEmailSender') return () => async () => { throw new Error('Bulk mail is tested separately'); };
       if (name === 'aws-sdk') return { SES: FakeSES };
       if (name === 'nodemailer/lib/mail-composer') return Composer || FakeComposer;
       throw new Error(`Unexpected dependency ${name}`);
@@ -86,13 +87,12 @@ test('retains only the five original endpoints; photo notifications use the exis
   assert.equal(api.routes.filter(route => route.url === '/sendCustomEmailWithPhoto').length, 0);
   assert.equal(api.routes.filter(route => route.url === '/sendCustomEmail').length, 1);
 });
-test('all five original email handlers are unchanged, including custom, welcome and bulk mail', () => {
+test('all four individual email handlers are unchanged', () => {
   const expected = {
     '/sendWelcomeEmail': 'b8827fd637a91163a6fe8bf9745d3e274754034fc49debc66bf8005a34f6f23e',
     '/sendEmailMessage': 'b7e2dca4c7137e37f118c66eaf75025584676cc93560ee8146108c7935a448e4',
     '/sendAccessRequestEmail': 'f2f329dc8c00f5414bea56eafb55febd5c020bef89da85d742aa121dbd6ed8aa',
     '/sendCustomEmail': 'b9143cc085050f881c706fcd35685bec40d54f39ed586cbcbfb585116b1e67de',
-    '/sendCustomEmailToAllUsers': 'eba6530507bcf974419f3836aabea6c61886e3e59b5607aeccd19f1e0ac6ec7f',
   };
   const ast = ts.createSourceFile('emailRoutes.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   for (const statement of ast.statements) {

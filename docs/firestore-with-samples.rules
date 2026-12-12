@@ -272,6 +272,14 @@ service cloud.firestore {
       }
     }
 
+    // Bulk-email history and processing leases are server-only.
+    match /bulkEmailJobs/{jobId} {
+      allow read, write: if false;
+    }
+    match /bulkEmailControl/{controlId} {
+      allow read, write: if false;
+    }
+
     match /companyEvents/{eventId} {
       allow read: if isSignedIn();
       allow create, update, delete: if isSignedIn();

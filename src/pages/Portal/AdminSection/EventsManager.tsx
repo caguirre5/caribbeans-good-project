@@ -1,5 +1,7 @@
 import Loader from '../../../components/Loader';
-import React, { useEffect, useMemo, useState } from "react";
+import BulkEmailHistory, { BulkEmailResult } from '../../../components/BulkEmailHistory';
+import { startBulkEmail, runBulkEmailJob, bulkEmailSucceeded, bulkEmailProblem, type BulkEmailJob } from '../../../utils/bulkEmail';
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getFirestore,
   collection,
@@ -12,8 +14,8 @@ import {
   orderBy,
   Timestamp,
   updateDoc,
+  runTransaction,
 } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
@@ -28,6 +30,7 @@ import {
   faTag,
   faPaperPlane,
   faBell,
+  faPause,
 } from "@fortawesome/free-solid-svg-icons";
 
 type EventStatus = "draft" | "published" | "cancelled";
@@ -385,6 +388,11 @@ const EventsManager: React.FC = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [toDelete, setToDelete] = useState<CompanyEventDoc | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkEmailJob | null>(null);
+  const [bulkRunningId, setBulkRunningId] = useState<string | null>(null);
+  const [bulkRevision, setBulkRevision] = useState(0);
+  const bulkController = useRef<AbortController | null>(null);
+  useEffect(() => () => bulkController.current?.abort(), []);
 
   // ──────────────────────────────────────────────────────────────
   // PUBLISH MODAL (no HTML shown)
@@ -410,6 +418,7 @@ const EventsManager: React.FC = () => {
   const [reminderMessage, setReminderMessage] = useState("");
   const [reminderSending, setReminderSending] = useState(false);
   const [reminderError, setReminderError] = useState<string | null>(null);
+  const [reminderJobId, setReminderJobId] = useState<string | null>(null);
 
   const reminderHTML = useMemo(() => {
     if (!reminderFor) return "";
@@ -652,28 +661,35 @@ const EventsManager: React.FC = () => {
     }
   };
 
-  const sendBulkEmail = async (payload: { subject: string; html: string }) => {
-    const auth = getAuth();
-    const token = await auth.currentUser?.getIdToken();
-
-    const base = import.meta.env.VITE_FULL_ENDPOINT;
-    if (!base) throw new Error("Missing VITE_FULL_ENDPOINT");
-
-    const res = await fetch(`${base}/email/sendCustomEmailToAllUsers`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const t = await res.text().catch(() => "");
-      throw new Error(t || "Bulk send failed");
+  const executeBulkSend = async (jobId: string, retryFailed = false,
+    payload?: Parameters<typeof startBulkEmail>[0]) => {
+    if (bulkController.current) throw new Error('Another email send is already running in this panel.');
+    const controller = new AbortController();
+    bulkController.current = controller;
+    setBulkRunningId(jobId);
+    try {
+      if (payload) setBulkResult(await startBulkEmail(payload, controller.signal));
+      const result = await runBulkEmailJob(jobId, retryFailed, controller.signal, setBulkResult);
+      if (result.purpose === 'event_publish' && result.eventId && bulkEmailSucceeded(result)) {
+        // The saved job prevents duplicate emails if this Firestore update needs another attempt.
+        const eventRef = doc(db, 'companyEvents', result.eventId);
+        await runTransaction(db, async transaction => {
+          const event = await transaction.get(eventRef);
+          if (!event.exists() || event.data().status === 'cancelled') {
+            throw new Error('Email requests were accepted, but the event was deleted or cancelled and was not published.');
+          }
+          if (event.data().status !== 'published') transaction.update(eventRef, {
+            status: 'published', updatedAt: serverTimestamp(),
+          });
+        });
+        void fetchEvents();
+      }
+      return result;
+    } finally {
+      bulkController.current = null;
+      setBulkRunningId(null);
+      setBulkRevision(value => value + 1);
     }
-
-    return res.json().catch(() => null);
   };
 
   // ──────────────────────────────────────────────────────────────
@@ -694,17 +710,12 @@ const EventsManager: React.FC = () => {
     setPublishError(null);
 
     try {
-      // 1) Send email
-      await sendBulkEmail({
+      const result = await executeBulkSend(`publish_${publishFor.id}`, false, {
+        jobId: `publish_${publishFor.id}`, purpose: 'event_publish', eventId: publishFor.id,
         subject: publishSubject || `New event published: ${safeStr(publishFor.title)}`,
         html: publishHTML,
       });
-
-      // 2) Mark published
-      await updateDoc(doc(db, "companyEvents", publishFor.id), {
-        status: "published",
-        updatedAt: serverTimestamp(),
-      });
+      if (!bulkEmailSucceeded(result)) { setPublishError(bulkEmailProblem(result)); return; }
 
       setPublishOpen(false);
       setPublishFor(null);
@@ -732,6 +743,7 @@ const EventsManager: React.FC = () => {
         : `Reminder: ${safeStr(ev.title)}`;
 
     setReminderFor(ev);
+    setReminderJobId(crypto.randomUUID());
     setReminderSubject(subject);
     setReminderMessage("");
     setReminderError(null);
@@ -739,16 +751,18 @@ const EventsManager: React.FC = () => {
   };
 
   const confirmReminderSend = async () => {
-    if (!reminderFor) return;
+    if (!reminderFor || !reminderJobId) return;
 
     setReminderSending(true);
     setReminderError(null);
 
     try {
-      await sendBulkEmail({
+      const result = await executeBulkSend(reminderJobId, false, {
+        jobId: reminderJobId, purpose: 'event_reminder', eventId: reminderFor.id,
         subject: reminderSubject || `Reminder: ${safeStr(reminderFor.title)}`,
         html: reminderHTML,
       });
+      if (!bulkEmailSucceeded(result)) { setReminderError(bulkEmailProblem(result)); return; }
 
       setReminderOpen(false);
       setReminderFor(null);
@@ -1207,11 +1221,20 @@ const EventsManager: React.FC = () => {
         )}
       </div>
 
+      <BulkEmailHistory revision={bulkRevision} disabled={bulkRunningId !== null}
+        activeJob={bulkResult?.id === bulkRunningId ? bulkResult : null}
+        eventStatuses={Object.fromEntries(events.map(event => [event.id, event.status]))}
+        onPause={() => bulkController.current?.abort()}
+        onResume={async (job, retry) => {
+          const result = await executeBulkSend(job.id, retry);
+          if (!bulkEmailSucceeded(result)) throw new Error(bulkEmailProblem(result));
+        }} />
+
       {/* PUBLISH MODAL */}
       {publishOpen && publishFor && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setPublishOpen(false)}
+          onClick={() => { if (!publishSending) setPublishOpen(false); }}
           role="dialog"
           aria-modal="true"
         >
@@ -1228,6 +1251,7 @@ const EventsManager: React.FC = () => {
               </div>
               <button
                 onClick={() => setPublishOpen(false)}
+                disabled={publishSending}
                 className="h-9 w-9 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 inline-flex items-center justify-center"
                 aria-label="Close"
               >
@@ -1247,6 +1271,7 @@ const EventsManager: React.FC = () => {
                   <label className="text-xs font-semibold text-gray-700">Subject</label>
                   <input
                     value={publishSubject}
+                    disabled={publishSending || bulkResult?.id === `publish_${publishFor.id}`}
                     onChange={(e) => setPublishSubject(e.target.value)}
                     className="mt-1 w-full h-10 rounded-lg border border-gray-300 px-3 text-sm
                                focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
@@ -1257,6 +1282,7 @@ const EventsManager: React.FC = () => {
                   <label className="text-xs font-semibold text-gray-700">Optional message (shown at top)</label>
                   <textarea
                     value={publishMessage}
+                    disabled={publishSending || bulkResult?.id === `publish_${publishFor.id}`}
                     onChange={(e) => setPublishMessage(e.target.value)}
                     placeholder="Add a short note (optional)…"
                     className="mt-1 w-full min-h-[110px] rounded-lg border border-gray-300 px-3 py-2 text-sm
@@ -1267,6 +1293,7 @@ const EventsManager: React.FC = () => {
                   </div>
                 </div>
 
+                {bulkResult?.id === `publish_${publishFor.id}` && <BulkEmailResult job={bulkResult} />}
                 {publishError && (
                   <div className="text-xs rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
                     {publishError}
@@ -1275,16 +1302,16 @@ const EventsManager: React.FC = () => {
 
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button
-                    onClick={() => setPublishOpen(false)}
-                    className="h-10 px-4 rounded-lg border border-gray-300 bg-white text-sm font-medium hover:bg-gray-50"
-                    disabled={publishSending}
+                    onClick={() => { if (publishSending) bulkController.current?.abort(); else setPublishOpen(false); }}
+                    className="h-10 px-4 rounded-lg border border-gray-300 bg-white text-sm font-medium hover:bg-gray-50 inline-flex items-center gap-2"
                   >
-                    Cancel
+                    <FontAwesomeIcon icon={publishSending ? faPause : faXmark} />
+                    {publishSending ? 'Pause' : 'Cancel'}
                   </button>
 
                   <button
                     onClick={confirmPublishAndSend}
-                    disabled={publishSending}
+                    disabled={publishSending || bulkRunningId !== null}
                     className={[
                       "h-10 px-4 rounded-lg text-sm font-medium text-white border border-[#044421] inline-flex items-center gap-2",
                       publishSending
@@ -1324,7 +1351,7 @@ const EventsManager: React.FC = () => {
       {reminderOpen && reminderFor && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setReminderOpen(false)}
+          onClick={() => { if (!reminderSending) setReminderOpen(false); }}
           role="dialog"
           aria-modal="true"
         >
@@ -1341,6 +1368,7 @@ const EventsManager: React.FC = () => {
               </div>
               <button
                 onClick={() => setReminderOpen(false)}
+                disabled={reminderSending}
                 className="h-9 w-9 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 inline-flex items-center justify-center"
                 aria-label="Close"
               >
@@ -1365,6 +1393,7 @@ const EventsManager: React.FC = () => {
                   <label className="text-xs font-semibold text-gray-700">Subject</label>
                   <input
                     value={reminderSubject}
+                    disabled={reminderSending || bulkResult?.id === reminderJobId}
                     onChange={(e) => setReminderSubject(e.target.value)}
                     className="mt-1 w-full h-10 rounded-lg border border-gray-300 px-3 text-sm
                                focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
@@ -1375,6 +1404,7 @@ const EventsManager: React.FC = () => {
                   <label className="text-xs font-semibold text-gray-700">Optional message (shown at top)</label>
                   <textarea
                     value={reminderMessage}
+                    disabled={reminderSending || bulkResult?.id === reminderJobId}
                     onChange={(e) => setReminderMessage(e.target.value)}
                     placeholder="Add a short note (optional)…"
                     className="mt-1 w-full min-h-[110px] rounded-lg border border-gray-300 px-3 py-2 text-sm
@@ -1382,6 +1412,7 @@ const EventsManager: React.FC = () => {
                   />
                 </div>
 
+                {bulkResult && bulkResult.id === reminderJobId && <BulkEmailResult job={bulkResult} />}
                 {reminderError && (
                   <div className="text-xs rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
                     {reminderError}
@@ -1390,16 +1421,16 @@ const EventsManager: React.FC = () => {
 
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button
-                    onClick={() => setReminderOpen(false)}
-                    className="h-10 px-4 rounded-lg border border-gray-300 bg-white text-sm font-medium hover:bg-gray-50"
-                    disabled={reminderSending}
+                    onClick={() => { if (reminderSending) bulkController.current?.abort(); else setReminderOpen(false); }}
+                    className="h-10 px-4 rounded-lg border border-gray-300 bg-white text-sm font-medium hover:bg-gray-50 inline-flex items-center gap-2"
                   >
-                    Cancel
+                    <FontAwesomeIcon icon={reminderSending ? faPause : faXmark} />
+                    {reminderSending ? 'Pause' : 'Cancel'}
                   </button>
 
                   <button
                     onClick={confirmReminderSend}
-                    disabled={reminderSending}
+                    disabled={reminderSending || bulkRunningId !== null}
                     className={[
                       "h-10 px-4 rounded-lg text-sm font-medium text-white border border-[#044421] inline-flex items-center gap-2",
                       reminderSending
