@@ -389,10 +389,11 @@ service cloud.firestore {
       allow get: if isSignedIn() && (
         !exists(/databases/$(database)/documents/sampleRequests/$(sampleId))
         || resource.data.createdBy == request.auth.uid
+        || resource.data.get('customerUid', null) == request.auth.uid
         || isAdmin() || isDeveloper()
       );
       allow list: if isSignedIn() && (
-        resource.data.createdBy == request.auth.uid || isAdmin() || isDeveloper()
+        resource.data.createdBy == request.auth.uid || resource.data.get('customerUid', null) == request.auth.uid || isAdmin() || isDeveloper()
       );
       allow create: if isSignedIn() && ((isAdmin() || isDeveloper()) ? validSampleRequest(true) : validSampleRequest(false));
     

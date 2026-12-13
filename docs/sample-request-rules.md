@@ -4,6 +4,11 @@ Requests are stored in `sampleRequests/{id}`, separate from commercial orders. E
 
 Requests start as `pending`. Admins can mark them `dispatched` or return them to `pending`, with a dispatch date, actor and status history. Status updates and their success log commit in the same Firestore transaction.
 
+Admin-created requests are documented in [admin-samples.md](./admin-samples.md).
+They use a protected backend endpoint, retain the actual administrator as
+`createdBy`, and add a separate optional `customerUid`. Only that administrative
+flow removes the six-sample limit; customer creation rules below are unchanged.
+
 The form saves the request before attempting the existing `/email/sendCustomEmail` endpoint. Email outcomes are recorded separately; an email failure does not discard a saved request or invite the customer to submit it again. The existing developer/admin recipients are unchanged. Changing sample status does not send a new email.
 
 Both staff and customer emails include each coffee's variety, farm, region, harvest year, process, tasting notes and sample quantity, plus the shipping details, sample type and any customer notes. Staff emails additionally include the saved request reference, Pending status and a portal link directing recipients to **Admin > Samples** to manage dispatch. This is part of the existing notification, not an additional email; customers do not receive admin instructions.
@@ -97,10 +102,11 @@ match /sampleRequests/{sampleId} {
   allow get: if isSignedIn() && (
     !exists(/databases/$(database)/documents/sampleRequests/$(sampleId))
     || resource.data.createdBy == request.auth.uid
+    || resource.data.get('customerUid', null) == request.auth.uid
     || isAdmin() || isDeveloper()
   );
   allow list: if isSignedIn() && (
-    resource.data.createdBy == request.auth.uid || isAdmin() || isDeveloper()
+    resource.data.createdBy == request.auth.uid || resource.data.get('customerUid', null) == request.auth.uid || isAdmin() || isDeveloper()
   );
   allow create: if isSignedIn() && ((isAdmin() || isDeveloper()) ? validSampleRequest(true) : validSampleRequest(false));
 

@@ -23,6 +23,9 @@ function backend() {
       if (name === 'express') return { Router: () => router };
       if (name === 'multer') return () => ({ single: () => null, array: () => null });
       if (name === 'uuid') return { v4: () => 'test-id' };
+      if (['./internalEmailTemplate', './customerEmailTemplate', './sampleAdmin'].includes(name)) {
+        return require(path.join(root, 'docs/backend/Backend Str/Main/routes', name));
+      }
       if (name === '../config/awsConfig') return { s3: { putObject: params => ({ promise: async () => {
         calls.push(params);
         if (state.failStorage) throw new Error('S3 unavailable');

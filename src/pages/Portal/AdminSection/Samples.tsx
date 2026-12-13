@@ -2,10 +2,13 @@ import Loader from '../../../components/Loader';
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, getFirestore, onSnapshot, orderBy, query } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowRotateLeft, faBox, faCheck, faChevronLeft, faChevronRight, faEye, faMagnifyingGlass, faRotate, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { faArrowRotateLeft, faBox, faCheck, faChevronLeft, faChevronRight, faEye, faMagnifyingGlass, faRotate, faXmark, faPlus, faLink } from "@fortawesome/free-solid-svg-icons";
 import { useAuth } from "../../../contexts/AuthContext";
 import { auditErrorMessage, writeAuditLog } from "../../../utils/auditLog";
 import { changeSampleStatus, type SampleRequest, type SampleStatus } from "../../../utils/sampleRequests";
+import AdminSampleRequest from '../../../components/AdminSampleRequest';
+import { adminSampleRequest, type SampleCustomer } from '../../../utils/adminSamples';
+import '../../../styles/admin-forms.css';
 
 const dateLabel = (value: any, includeTime = false) => {
   const date = value?.toDate?.() ?? (value ? new Date(value) : null);
@@ -24,7 +27,12 @@ const StatusBadge = ({ status }: { status: SampleStatus }) => (
 );
 
 const Samples: React.FC = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, userRoles } = useAuth();
+  const isAdmin = userRoles.some(role => role === 'admin' || role === 'developer');
+  const [creating, setCreating] = useState(false);
+  const [linkCustomers, setLinkCustomers] = useState<SampleCustomer[] | null>(null);
+  const [linkUid, setLinkUid] = useState('');
+  const [linkReview, setLinkReview] = useState(false);
   const [requests, setRequests] = useState<SampleRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -61,17 +69,19 @@ const Samples: React.FC = () => {
   useEffect(() => { setPage(1); }, [search, filter]);
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || saving) return;
+      if (event.key !== "Escape" || saving || creating) return;
       if (confirmation) setConfirmation(null); else setSelectedId(null);
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [saving, confirmation]);
+  }, [saving, confirmation, creating]);
+
+  useEffect(() => { setLinkCustomers(null); setLinkUid(''); setLinkReview(false); setChangeError(''); }, [selectedId]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return requests.filter((request) => (filter === "all" || request.status === filter) && (!term || [
-      request.requestNo, request.customerName, request.customerEmail, request.address?.postcode,
+      request.requestNo, request.customerName, request.customerEmail, request.company, request.address?.postcode,
       ...(request.items || []).flatMap((item) => [item.farm, item.region, item.variety, item.process]),
     ].join(" ").toLowerCase().includes(term)));
   }, [requests, filter, search]);
@@ -81,6 +91,25 @@ const Samples: React.FC = () => {
   const selected = requests.find((request) => request.id === selectedId);
   const confirmRequest = requests.find((request) => request.id === confirmation?.id);
   const pendingCount = requests.filter((request) => request.status === "pending").length;
+
+  const prepareLink = async (request: SampleRequest) => {
+    if (!currentUser || saving) return;
+    setSaving(true); setChangeError('');
+    try {
+      const data = await adminSampleRequest<{ customers: SampleCustomer[] }>(await currentUser.getIdToken(), 'customers');
+      setLinkCustomers(data.customers.filter(customer => customer.email.toLowerCase() === request.customerEmail.trim().toLowerCase()));
+    } catch (failure) { setChangeError(failure instanceof Error ? failure.message : 'Could not load customer accounts.'); }
+    finally { setSaving(false); }
+  };
+  const confirmLink = async (request: SampleRequest) => {
+    if (!currentUser || saving || !linkUid || !linkReview) return;
+    setSaving(true); setChangeError('');
+    try {
+      await adminSampleRequest(await currentUser.getIdToken(), 'link', { requestId: request.id, customerUid: linkUid, confirmed: true });
+      setLinkCustomers(null); setLinkReview(false); setMessage('Customer account linked. Original shipping details and history were preserved.');
+    } catch (failure) { setChangeError(failure instanceof Error ? failure.message : 'The account could not be linked.'); }
+    finally { setSaving(false); }
+  };
 
   const requestStatusChange = (request: SampleRequest) => {
     setChangeError("");
@@ -118,10 +147,12 @@ const Samples: React.FC = () => {
           <span className="h-4 border-l border-gray-200" />
           <span><strong className="text-gray-900">{requests.length - pendingCount}</strong> dispatched</span>
         </div>
+        <div className="admin-form flex flex-wrap items-center gap-2">{isAdmin && <button type="button" className="admin-primary-button" onClick={() => { setSelectedId(null); setCreating(true); }}><FontAwesomeIcon icon={faPlus} />Create sample request</button>}
         <button type="button" onClick={() => setRefresh((value) => value + 1)} disabled={loading}
           aria-label="Refresh samples" title="Refresh samples" className="h-9 w-9 rounded-md border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-50">
           {loading ? <Loader variant="inline" showLabel={false} /> : <FontAwesomeIcon icon={faRotate} />}
         </button>
+        </div>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative min-w-0 flex-1 sm:max-w-md">
@@ -151,7 +182,7 @@ const Samples: React.FC = () => {
                 {visible.map((request) => (
                   <tr key={request.id} className="align-top hover:bg-gray-50/70">
                     <td className="px-4 py-3"><div className="whitespace-nowrap font-semibold text-gray-900">{request.requestNo}</div><div className="mt-1 whitespace-nowrap text-xs text-gray-500">{dateLabel(request.createdAt)}</div></td>
-                    <td className="px-4 py-3"><div className="font-semibold text-gray-900">{request.customerName}</div><div className="mt-1 break-all text-xs text-gray-500">{request.customerEmail}</div></td>
+                    <td className="px-4 py-3"><div className="font-semibold text-gray-900">{request.customerName}</div>{request.company && <div className="mt-1 break-words text-xs text-gray-600">{request.company}</div>}<div className="mt-1 break-all text-xs text-gray-500">{request.customerEmail}</div></td>
                     <td className="px-4 py-3"><div className="space-y-1">{(request.items || []).slice(0, 2).map((item) => <div key={item.inventoryItemId} className="max-w-xs break-words text-xs text-gray-700">{item.quantity} × {item.varietyName}</div>)}</div>
                       {request.items?.length > 2 && <button type="button" onClick={() => setSelectedId(request.id)} className="mt-1 text-xs font-semibold text-[#174B3D]">+{request.items.length - 2} more</button>}
                     </td>
@@ -179,17 +210,31 @@ const Samples: React.FC = () => {
         </div>
       )}
 
-      {selected && !confirmation && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setSelectedId(null)}>
+      {creating && <AdminSampleRequest requests={requests} onClose={() => setCreating(false)} onView={id => { setCreating(false); setFilter('all'); setSearch(''); setSelectedId(id); }} />}
+
+      {selected && !confirmation && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => { if (!saving) setSelectedId(null); }}>
         <div role="dialog" aria-modal="true" aria-labelledby="sample-details-title" className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-lg bg-white shadow-xl" onClick={(event) => event.stopPropagation()}>
           <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
             <div><h3 id="sample-details-title" className="text-lg font-bold text-gray-900">{selected.requestNo}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500"><StatusBadge status={selected.status} />{dateLabel(selected.createdAt, true)}</div></div>
-            <button type="button" onClick={() => setSelectedId(null)} aria-label="Close details" title="Close details" className="h-8 w-8 shrink-0 rounded-md border border-gray-200 text-gray-500"><FontAwesomeIcon icon={faXmark} /></button>
+            <button type="button" disabled={saving} onClick={() => setSelectedId(null)} aria-label="Close details" title="Close details" className="h-8 w-8 shrink-0 rounded-md border border-gray-200 text-gray-500"><FontAwesomeIcon icon={faXmark} /></button>
           </div>
           <div className="space-y-5 p-5">
             <div className="grid gap-4 text-sm sm:grid-cols-2">
-              <div><h4 className="mb-2 text-xs font-semibold uppercase text-gray-500">Customer</h4><p className="font-semibold">{selected.customerName}</p><p className="break-all text-gray-600">{selected.customerEmail}</p>{selected.phone && <p className="text-gray-600">{selected.phone}</p>}</div>
+              <div><h4 className="mb-2 text-xs font-semibold uppercase text-gray-500">Customer</h4><p className="font-semibold">{selected.customerName}</p>{selected.company && <p>{selected.company}</p>}<p className="break-all text-gray-600">{selected.customerEmail}</p>{selected.phone && <p className="text-gray-600">{selected.phone}</p>}
+                {selected.source === 'admin' && <p className="mt-2 text-xs text-gray-500">{selected.customerUid ? 'Registered customer' : 'Contact without an account'}</p>}</div>
               <div><h4 className="mb-2 text-xs font-semibold uppercase text-gray-500">Shipping address</h4><p className="whitespace-pre-line text-gray-700">{[selected.address?.line1, selected.address?.line2, [selected.address?.city, selected.address?.region].filter(Boolean).join(", "), selected.address?.postcode, selected.address?.country].filter(Boolean).join("\n")}</p></div>
             </div>
+            {selected.source === 'admin' && <div className="space-y-2 border-t pt-3 text-xs text-gray-500"><p>Created by an administrator: <span className="break-all">{selected.createdByEmail || selected.createdBy}</span></p>
+              {!selected.customerUid && isAdmin && <div className="admin-form space-y-3">
+                {!linkCustomers ? <button type="button" disabled={saving} onClick={() => void prepareLink(selected)}><FontAwesomeIcon icon={faLink} />Link customer account</button> :
+                  linkCustomers.length ? <>
+                    <label>Customer account<select value={linkUid} disabled={saving || linkReview} onChange={event => setLinkUid(event.target.value)}><option value="">Select matching account</option>{linkCustomers.map(customer => <option key={customer.uid} value={customer.uid}>{customer.name} / {customer.email}</option>)}</select></label>
+                    {linkReview && <p>Link this request to the selected account? Shipping details and previous history will not change. No email will be sent.</p>}
+                    <div className="flex flex-wrap gap-2"><button type="button" disabled={saving} onClick={() => { setLinkCustomers(null); setLinkReview(false); }}>Cancel</button><button type="button" className="admin-primary-button" disabled={saving || !linkUid} onClick={() => { if (linkReview) void confirmLink(selected); else setLinkReview(true); }}>{saving ? 'Linking...' : linkReview ? 'Confirm link' : 'Review link'}</button></div>
+                  </> : <p>No active customer account has this email yet.</p>}
+              </div>}
+            </div>}
+            {changeError && <p role="alert" className="text-sm text-red-700">{changeError}</p>}
             <div><div className="mb-2 flex items-center justify-between text-sm"><h4 className="font-semibold">Requested coffees</h4><span className="text-gray-500">{selected.totalSamples} samples · {selected.sampleType}</span></div>
               <div className="overflow-x-auto rounded-md border border-gray-200"><table className="w-full min-w-[580px] text-left text-xs"><thead className="bg-gray-50 text-gray-500"><tr>{["Farm", "Region", "Variety", "Process", "Samples"].map((label) => <th key={label} className="px-3 py-2 font-semibold">{label}</th>)}</tr></thead>
                 <tbody className="divide-y divide-gray-100">{selected.items.map((item) => <tr key={item.inventoryItemId}><td className="px-3 py-3">{item.farm || "-"}</td><td className="px-3 py-3">{item.region || "-"}</td><td className="px-3 py-3">{[item.harvestYear, item.variety].filter(Boolean).join(" - ")}</td><td className="px-3 py-3">{item.process || "-"}</td><td className="px-3 py-3 font-semibold tabular-nums">{item.quantity}</td></tr>)}</tbody>
@@ -201,7 +246,7 @@ const Samples: React.FC = () => {
               {selected.dispatchedAt && <span>Dispatched {dateLabel(selected.dispatchedAt, true)}</span>}
             </div>
           </div>
-          <div className="flex justify-end border-t px-5 py-4"><button type="button" onClick={() => requestStatusChange(selected)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#174B3D] px-4 text-sm font-semibold text-white hover:bg-[#103b30]"><FontAwesomeIcon icon={selected.status === "pending" ? faCheck : faArrowRotateLeft} />{selected.status === "pending" ? "Mark as dispatched" : "Return to pending"}</button></div>
+          <div className="flex justify-end border-t px-5 py-4"><button type="button" disabled={saving} onClick={() => requestStatusChange(selected)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#174B3D] px-4 text-sm font-semibold text-white hover:bg-[#103b30]"><FontAwesomeIcon icon={selected.status === "pending" ? faCheck : faArrowRotateLeft} />{selected.status === "pending" ? "Mark as dispatched" : "Return to pending"}</button></div>
         </div>
       </div>}
 

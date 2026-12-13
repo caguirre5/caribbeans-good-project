@@ -37,6 +37,11 @@ export type SampleRequest = {
   id: string;
   requestNo: string;
   createdBy: string;
+  createdByEmail?: string;
+  source?: 'admin';
+  customerUid?: string | null;
+  company?: string;
+  notifyCustomer?: boolean;
   customerName: string;
   customerEmail: string;
   phone: string;
@@ -50,7 +55,7 @@ export type SampleRequest = {
   updatedAt: any;
   dispatchedAt: any;
   dispatchedBy: string | null;
-  notifications?: { status: "pending" | "sent" | "partial" | "failed"; failedRecipients?: string[] };
+  notifications?: { status: "pending" | "sent" | "partial" | "failed" | "unconfirmed"; failedRecipients?: string[] };
 };
 
 type CreateSampleInput = {

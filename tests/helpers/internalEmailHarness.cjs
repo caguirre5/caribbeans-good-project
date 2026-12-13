@@ -38,6 +38,7 @@ module.exports = function internalEmailHarness(file = 'awsRoutes.js') {
       if (name === '../config/awsConfig') return { ses, s3 };
       if (name === './internalEmailTemplate') return template;
       if (name === './customerEmailTemplate') return require('../../docs/backend/Backend Str/Main/routes/customerEmailTemplate');
+      if (name === './sampleAdmin') return require('../../docs/backend/Backend Str/Main/routes/sampleAdmin');
       if (name === 'multer') return () => ({ single: () => () => {}, array: () => () => {} });
       if (name === 'uuid') return { v4: () => 'fake-id' };
       if (name === 'aws-sdk') return { SES: class { constructor() { return ses; } }, S3: class { constructor() { return s3; } } };
