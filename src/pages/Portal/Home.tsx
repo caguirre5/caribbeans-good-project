@@ -7,6 +7,7 @@ import Portal from "./Portal"; // (si quieres que "home" siga usando el dashboar
 import Dashboard from "./AdminSection/Admin";
 import InventoryManager from "./AdminSection/InventoryManager";
 import Developer from "./Developer";
+import OriginTrips from "./OriginTrips";
 
 import Header from "../../components/HeaderControls";
 import Footer from "../../components/Footer";
@@ -21,6 +22,7 @@ import {
   faCartShopping,
   faChartLine,
   faFolderOpen,
+  faPlane,
   faGaugeHigh,
   faScrewdriverWrench,
   faUser,
@@ -44,7 +46,10 @@ type MenuItem = {
 const PortalHome: React.FC = () => {
   const { userRoles } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<string>(() => new URLSearchParams(window.location.search).get("tab") === "my-orders" ? "my-orders" : "home");
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    return tab === "my-orders" || tab === "origin-trips" ? tab : "home";
+  });
   const isAdmin = userRoles.includes('admin') || userRoles.includes('owner');
   const isDeveloper = userRoles.includes('developer');
   const [showSampleModal, setShowSampleModal] = useState(false);
@@ -114,6 +119,7 @@ const PortalHome: React.FC = () => {
     },
     { icon: faChartLine, id: "coffee-charts", title: "Prices & availability", description: "See stock and place an order.", mode: "tab" },
     { icon: faFolderOpen, id: "resource-library", title: "Farm information", description: "Photos, videos and farm resources.", mode: "tab" },
+    { icon: faPlane, id: "origin-trips", title: "Origin Trips", description: "Upcoming departures and past trips.", mode: "tab" },
     { icon: faCartShopping, id: "place-order", title: "Order now", description: "Place your order — we reply in 24h.", mode: "tab" },
 
     { icon: faUser, id: "my-account", title: "My account", description: "Personal information.", mode: "tab" },
@@ -142,6 +148,8 @@ const PortalHome: React.FC = () => {
         return <Portal setActiveTab={setActiveTab} />;
       case "resource-library":
         return <ResourceLibrary setActiveTab={setActiveTab} />;
+      case "origin-trips":
+        return <OriginTrips />;
       case "coffee-charts":
         return <CoffeeCharts />;
       case "place-order":

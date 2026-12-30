@@ -2,7 +2,8 @@
 
 This standard is shared by broadcasts and the migrated customer welcome,
 access-request acknowledgement, order, sample-request and contract emails.
-Events and password reset are not migrated. Internal staff notifications use
+New event participation confirmations and updates also use this shell. Existing
+event publication/reminder emails and password reset are not migrated. Internal staff notifications use
 their separate operational standard. See `docs/customer-emails.md` for the
 customer scope, verification and deployment order.
 

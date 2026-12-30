@@ -1,5 +1,6 @@
 const { createHash, randomUUID } = require('node:crypto');
 const createBroadcastManager = require('./broadcastManager');
+const { eventAudienceAllows } = require('./eventAudience');
 
 const JOBS = 'bulkEmailJobs';
 const LEASE_MS = 45000;
@@ -101,9 +102,16 @@ module.exports = function createBulkEmailHandler({ admin, ses, sender, now = Dat
         }
         let snapshot = await ref.get();
         if (!snapshot.exists) {
+          const event = eventId ? (await db.collection('companyEvents').doc(eventId).get()).data() : null;
+          if (eventId && (!event || event.status === 'cancelled')) {
+            return res.status(409).json({ error: 'This event was deleted or cancelled. No emails were queued.', jobId });
+          }
           const users = await db.collection('users').get();
           const recipients = {};
+          let totalUsers = 0;
           users.forEach(doc => {
+            if (eventId && !eventAudienceAllows(event, doc.id)) return;
+            totalUsers++;
             const user = doc.data();
             const email = normalizeEmail(user.email);
             if (!eligible(user) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
@@ -111,7 +119,8 @@ module.exports = function createBulkEmailHandler({ admin, ses, sender, now = Dat
             recipients[key] = { email, userId: doc.id, state: 'pending', attempts: 0 };
           });
           const job = { subject: subject.trim(), html, purpose, eventId, recipients,
-            totalUsers: users.size, createdBy: actor.uid, createdAt: now(), updatedAt: now() };
+            totalUsers, createdBy: actor.uid, createdAt: now(), updatedAt: now(),
+            ...(event?.audience?.mode === 'invited' ? { audienceLabel: 'Invited portal accounts' } : {}) };
           // Leave headroom under Firestore's document size limit for results and errors.
           if (Buffer.byteLength(JSON.stringify(job)) > 400000 || Object.keys(recipients).length > 500) {
             return res.status(400).json({ error: 'This audience or message is too large for this sender. Use a queue-backed sender.' });
@@ -199,14 +208,19 @@ module.exports = function createBulkEmailHandler({ admin, ses, sender, now = Dat
           const lock = await tx.get(control);
           const saved = await tx.get(ref);
           if (lock.data()?.leaseOwner !== ownedLease || lock.data().leaseUntil <= now() || saved.data().recipients[key].state !== 'pending') return false;
-          tx.update(ref, { [`recipients.${key}`]: { ...recipient, state: skip ? 'skipped' : 'sending',
-            attemptId, attempts: recipient.attempts + (skip ? 0 : 1), attemptedAt: now(), error: null }, updatedAt: now() });
-          tx.set(control, { leaseUntil: now() + LEASE_MS, ...(!skip ? { nextSendAt: now() + interval } : {}) }, { merge: true });
-          return true;
+          let skipRecipient = skip;
+          if (!skipRecipient && job.eventId) {
+            const currentEvent = (await tx.get(db.collection('companyEvents').doc(job.eventId))).data();
+            skipRecipient = currentEvent?.status === 'cancelled' || !eventAudienceAllows(currentEvent, recipient.userId);
+          }
+          tx.update(ref, { [`recipients.${key}`]: { ...recipient, state: skipRecipient ? 'skipped' : 'sending',
+            attemptId, attempts: recipient.attempts + (skipRecipient ? 0 : 1), attemptedAt: now(), error: null }, updatedAt: now() });
+          tx.set(control, { leaseUntil: now() + LEASE_MS, ...(!skipRecipient ? { nextSendAt: now() + interval } : {}) }, { merge: true });
+          return { skip: skipRecipient };
         });
         if (!claimed) break;
         processed++;
-        if (skip) continue;
+        if (claimed.skip) continue;
         remaining--;
 
         let result;

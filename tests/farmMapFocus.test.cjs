@@ -30,8 +30,10 @@ function setup(coordinates, { reduced = false, observing = true } = {}) {
   let intersection;
   let disconnected = false;
   let ready;
+  let paneExists = true;
   const map = {
     getContainer: () => container,
+    getPane: () => paneExists ? container : undefined,
     whenReady: fn => { ready = fn; },
     on: (name, fn) => mapEvents.set(name, fn),
     off: name => mapEvents.delete(name),
@@ -39,7 +41,10 @@ function setup(coordinates, { reduced = false, observing = true } = {}) {
     flyTo: (...args) => calls.push(['fly', ...args]),
     flyToBounds: (...args) => calls.push(['bounds', ...args]),
     fitBounds: (...args) => calls.push(['fit', ...args]),
-    stop: () => calls.push(['stop']),
+    stop: () => {
+      if (!paneExists) throw new TypeError("Cannot read properties of undefined (reading '_leaflet_pos')");
+      calls.push(['stop']);
+    },
   };
   const globals = { document, window: {
     setTimeout: (fn, delay) => { const timer = { fn, delay, cancelled: false }; timers.push(timer); return timers.length; },
@@ -59,6 +64,7 @@ function setup(coordinates, { reduced = false, observing = true } = {}) {
   Focus({ coordinates });
   let cleanup = effect();
   return { calls, timers, events, mapEvents, documentEvents, document,
+    removeMap: (emitUnload = true) => { if (emitUnload) mapEvents.get('unload')?.(); paneExists = false; },
     ready: () => ready?.(), visible: value => intersection?.([{ isIntersecting: value }]),
     tick: () => { for (const timer of [...timers]) if (!timer.cancelled && !timer.fired) { timer.fired = true; timer.fn(); } },
     cleanup: () => cleanup?.(), disconnected: () => disconnected,
@@ -156,4 +162,41 @@ test('unmount cancels the delayed flight before it can run', () => {
   const item = setup([[15, -90]], { observing: false });
   item.ready(); item.cleanup(); item.tick();
   assert.equal(item.calls.length, 0);
+});
+
+test('cleanup after the parent destroys an animating Leaflet map must not call public stop', () => {
+  const item = setup([[15, -90]], { observing: false });
+  item.ready(); item.tick();
+  assert.ok(item.calls.some(call => call[0] === 'fly'));
+  item.removeMap();
+  assert.doesNotThrow(() => item.cleanup());
+  assert.equal(item.calls.filter(call => call[0] === 'stop').length, 0);
+  assert.equal(item.mapEvents.size, 0);
+  assert.equal(item.events.size, 0);
+  assert.equal(item.documentEvents.size, 0);
+});
+
+test('a missing map pane also guards teardown if the unload event was not received', () => {
+  const item = setup([[15, -90]], { observing: false });
+  item.ready(); item.tick(); item.removeMap(false);
+  assert.doesNotThrow(() => item.cleanup());
+  assert.equal(item.calls.filter(call => call[0] === 'stop').length, 0);
+});
+
+test('cleanup stops a running flight once while its map is still alive', () => {
+  const item = setup([[15, -90]], { observing: false });
+  item.ready(); item.tick(); item.cleanup(); item.cleanup();
+  assert.equal(item.calls.filter(call => call[0] === 'stop').length, 1);
+});
+
+test('queued readiness, intersection and timer callbacks do nothing after cleanup or map removal', () => {
+  for (const dispose of ['cleanup', 'removeMap']) {
+    const item = setup([[15, -90]]);
+    item.ready(); item.visible(true);
+    const timer = item.timers[0];
+    item[dispose]();
+    item.ready(); item.visible(true); timer.fn();
+    assert.equal(item.calls.length, 0);
+    item.cleanup();
+  }
 });

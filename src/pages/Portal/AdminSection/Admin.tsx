@@ -7,6 +7,7 @@ import {
   faBullhorn,
   faBriefcase,
   faCalendarDays,
+  faPlane,
   faChevronLeft,
   faChevronRight,
   faClipboardList,
@@ -45,6 +46,7 @@ type AdminTab =
   | 'teammembers'
   | 'companies'
   | 'events'
+  | 'origin-trips'
   | 'broadcasts'
   | 'logs'
   | 'administrators';
@@ -58,6 +60,7 @@ const tabs: { id: AdminTab; label: string; description: string; icon: any }[] = 
   { id: 'samples', label: 'Samples', description: 'Requests and dispatches', icon: faBox },
   { id: 'logs', label: 'Logs', description: 'Actions and errors', icon: faClipboardList },
   { id: 'events', label: 'Events', description: 'Portal announcements', icon: faCalendarDays },
+  { id: 'origin-trips', label: 'Origin Trips', description: 'Departures and retrospectives', icon: faPlane },
   { id: 'broadcasts', label: 'Broadcasts', description: 'Messages and recipient groups', icon: faBullhorn },
   { id: 'companies', label: 'Companies', description: 'Company memberships', icon: faBriefcase },
   { id: 'groups', label: 'Groups', description: 'Exclusive access groups', icon: faLayerGroup },
@@ -192,6 +195,7 @@ const Dashboard: React.FC = () => {
           {activeTab === 'groups' && <GroupsManager />}
           {activeTab === 'companies' && <CompaniesManager />}
           {activeTab === 'events' && <EventsManager />}
+          {activeTab === 'origin-trips' && <EventsManager tripEditor />}
           {activeTab === 'broadcasts' && <Suspense fallback={<Loader label="Loading broadcasts..." />}><BroadcastsManager /></Suspense>}
           {activeTab === 'logs' && <SystemLogs />}
         </div>

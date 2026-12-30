@@ -1,4 +1,5 @@
 import Loader from '../../../components/Loader';
+import ReservationDetails from './ReservationDetails';
 import React, { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -319,6 +320,7 @@ const reservationLineKey = (
 ) => `${selectionIndex ?? "line"}:${inventoryItemId || "missing"}:${bagKg}`;
 
 const InventoryManager: React.FC = () => {
+  const [reservationItem, setReservationItem] = useState<InventoryItem | null>(null);
   const db = getFirestore();
   const { currentUser } = useAuth();
 
@@ -1475,7 +1477,10 @@ const InventoryManager: React.FC = () => {
                         </td>
                         <td className="px-3 py-2 align-top text-right">
                           {reservedBags > 0 ? (
-                            <span className="font-medium text-amber-700">{reservedBags}</span>
+                            <button type="button" title="View reservation details"
+                              aria-label={`View ${reservedBags} reserved bags for ${itemLabel(item)}`}
+                              className="min-h-9 min-w-9 rounded-lg font-semibold text-amber-700 underline decoration-dotted underline-offset-4 hover:bg-amber-50"
+                              onClick={() => setReservationItem(item)}>{reservedBags}</button>
                           ) : (
                             <span className="text-gray-300">-</span>
                           )}
@@ -2536,6 +2541,8 @@ const InventoryManager: React.FC = () => {
 
   return (
     <div className="bg-white p-4 rounded-lg shadow-md">
+      {reservationItem && <ReservationDetails itemId={reservationItem.id}
+        label={itemLabel(reservationItem)} onClose={() => setReservationItem(null)} />}
       <div className="flex items-center justify-between gap-3 mb-4 border-b pb-3">
         <div>
           <h2 className="text-lg font-bold text-gray-900">Inventory</h2>

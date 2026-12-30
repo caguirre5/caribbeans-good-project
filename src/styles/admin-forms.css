@@ -80,6 +80,12 @@
 .admin-form button:focus-visible {
   outline: 2px solid var(--admin-form-focus); outline-offset: 2px;
 }
+.admin-form button.admin-field-help-button {
+  background: transparent; border-color: transparent;
+}
+.admin-form button.admin-field-help-button:hover:not(:disabled) {
+  background: #f9fafb; color: var(--admin-form-primary);
+}
 .admin-form button:disabled {
   background: #f3f4f6; color: #9ca3af; border-color: var(--admin-form-divider);
   cursor: not-allowed; opacity: 1;

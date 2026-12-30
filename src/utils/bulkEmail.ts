@@ -49,7 +49,7 @@ export async function bulkEmailRequest<T>(payload: Record<string, unknown>, sign
     if (data?.version !== 2) throw new Error('Update the backend before using bulk email.');
     return data as T;
   } catch (error) {
-    if (controller.signal.aborted) throw new Error('The response was not confirmed. Check email history before resuming this saved send.');
+    if (controller.signal.aborted) throw new Error('The response was not confirmed. Check Broadcasts > Send history before resuming this saved send.');
     throw error;
   } finally {
     window.clearTimeout(timeout);
@@ -72,15 +72,15 @@ export const bulkEmailSucceeded = (job: BulkEmailJob) => job.sent > 0 &&
 
 export function bulkEmailProblem(job: BulkEmailJob) {
   if (job.unknown) return 'Some results are uncertain. Check SES before taking further action; uncertain recipients will not be retried.';
-  if (job.failed) return 'Some requests were rejected. Review email history to retry only those recipients.';
-  if (job.pending || job.sending) return 'The send is saved but unfinished. Resume it from email history.';
+  if (job.failed) return 'Some requests were rejected. Open Broadcasts > Send history to retry only those recipients.';
+  if (job.pending || job.sending) return 'The send is saved but unfinished. Resume it from Broadcasts > Send history.';
   return 'No eligible recipients received a send request. The event has not been published automatically.';
 }
 
 function pause(signal: AbortSignal, delay: number) {
   return new Promise<void>((resolve, reject) => {
-    if (signal.aborted) { reject(new Error('Email sending paused. Resume it from email history.')); return; }
-    const abort = () => { window.clearTimeout(timer); reject(new Error('Email sending paused. Resume it from email history.')); };
+    if (signal.aborted) { reject(new Error('Email sending paused. Resume it from Broadcasts > Send history.')); return; }
+    const abort = () => { window.clearTimeout(timer); reject(new Error('Email sending paused. Resume it from Broadcasts > Send history.')); };
     const timer = window.setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, delay);
     signal.addEventListener('abort', abort, { once: true });
   });

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronLeft, faChevronRight, faPause, faPlay, faRotateRight } from '@fortawesome/free-solid-svg-icons';
-import { bulkEmailRequest, type BulkEmailJob } from '../utils/bulkEmail';
+import { doc, getDoc, getFirestore } from 'firebase/firestore';
+import { bulkEmailRequest, bulkEmailSucceeded, type BulkEmailJob } from '../utils/bulkEmail';
 
 export function BulkEmailResult({ job }: { job: BulkEmailJob }) {
   return <div role="status" className="text-xs text-gray-700 flex flex-wrap gap-x-4 gap-y-1">
@@ -13,14 +14,11 @@ export function BulkEmailResult({ job }: { job: BulkEmailJob }) {
   </div>;
 }
 
-export default function BulkEmailHistory({ revision, disabled, activeJob, eventStatuses, onPause, onResume,
-  purposeFilter, title = 'Recent Email Sends' }: {
-  revision: number; disabled: boolean; eventStatuses: Record<string, string>;
+export default function BulkEmailHistory({ revision, disabled, activeJob, onPause, onResume }: {
+  revision: number; disabled: boolean;
   activeJob: BulkEmailJob | null;
   onPause: () => void;
   onResume: (job: BulkEmailJob, retry: boolean) => Promise<void>;
-  purposeFilter?: BulkEmailJob['purpose'];
-  title?: string;
 }) {
   const [jobs, setJobs] = useState<BulkEmailJob[]>([]);
   const [error, setError] = useState('');
@@ -29,14 +27,24 @@ export default function BulkEmailHistory({ revision, disabled, activeJob, eventS
   const [before, setBefore] = useState<string | null>(null);
   const [previous, setPrevious] = useState<(string | null)[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const displayedJobs = (activeJob ? [activeJob, ...jobs.filter(job => job.id !== activeJob.id)] : jobs)
-    .filter(job => !purposeFilter || job.purpose === purposeFilter);
+  const [draftEvents, setDraftEvents] = useState<string[]>([]);
+  const displayedJobs = activeJob ? [activeJob, ...jobs.filter(job => job.id !== activeJob.id)] : jobs;
   useEffect(() => { setBefore(null); setPrevious([]); }, [revision]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     void bulkEmailRequest<{ jobs: BulkEmailJob[]; nextCursor?: string | null }>({ action: 'list', ...(before ? { before } : {}) }, controller.signal)
-      .then(data => { if (!controller.signal.aborted) { setJobs(data.jobs); setNextCursor(data.nextCursor || null); setError(''); } })
+      .then(data => {
+        if (controller.signal.aborted) return;
+        setJobs(data.jobs); setNextCursor(data.nextCursor || null); setError(''); setDraftEvents([]);
+        const ids = [...new Set(data.jobs.flatMap(job => job.purpose === 'event_publish' && job.eventId && bulkEmailSucceeded(job) ? [job.eventId] : []))];
+        void Promise.allSettled(ids.map(async id => {
+          const event = await getDoc(doc(getFirestore(), 'companyEvents', id));
+          return event.data()?.status === 'draft' ? id : null;
+        })).then(drafts => {
+          if (!controller.signal.aborted) setDraftEvents(drafts.flatMap(draft => draft.status === 'fulfilled' && draft.value ? [draft.value] : []));
+        });
+      })
       .catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Could not load email history.'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -51,7 +59,7 @@ export default function BulkEmailHistory({ revision, disabled, activeJob, eventS
 
   return <section className="mt-6 border-t border-gray-200 pt-4">
     <div className="flex justify-between items-center gap-3 mb-3">
-      <h3 className="text-base font-semibold text-gray-900">{title}</h3>
+      <h3 className="text-base font-semibold text-gray-900">Recent Email Sends</h3>
       <div className="flex items-center gap-2">
       {disabled && <button type="button" onClick={onPause}
         className="text-xs border border-gray-300 rounded-lg px-3 py-2 inline-flex items-center gap-2">
@@ -65,17 +73,18 @@ export default function BulkEmailHistory({ revision, disabled, activeJob, eventS
       </div>
     </div>
     {error && <p role="alert" className="text-sm text-red-700 mb-3">{error}</p>}
-    {!loading && !error && displayedJobs.length === 0 && <p className="text-sm text-gray-500">{jobs.length || previous.length ? 'No matching sends on this page.' : 'No email sends yet.'}</p>}
+    {!loading && !error && displayedJobs.length === 0 && <p className="text-sm text-gray-500">{previous.length ? 'No sends on this page.' : 'No email sends yet.'}</p>}
     <div className="divide-y divide-gray-200">
       {displayedJobs.map(job => <div key={job.id} className="py-3 space-y-2">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 break-words">
             <p className="text-sm font-semibold text-gray-900">{job.isTest ? 'TEST / ' : ''}{job.subject.replace(/^\[TEST\]\s*/, '')}</p>
             <p className="text-xs text-gray-500">{new Date(job.createdAt).toLocaleString()} / {job.status.replace(/_/g, ' ')}</p>
+            {job.purpose !== 'general' && <p className="text-xs text-gray-500">{job.purpose === 'event_publish' ? 'Event publication' : 'Event reminder'}</p>}
             {job.audienceLabel && <p className="text-xs text-gray-500 break-words">{job.audienceLabel}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            {(job.pending > 0 || job.sending > 0 || (job.purpose === 'event_publish' && job.sent > 0 && !job.failed && !job.unknown && job.eventId && eventStatuses[job.eventId] === 'draft')) &&
+            {(job.pending > 0 || job.sending > 0 || (job.purpose === 'event_publish' && job.eventId && bulkEmailSucceeded(job) && draftEvents.includes(job.eventId))) &&
               <button type="button" disabled={disabled} onClick={() => void resume(job, false)}
                 className="text-xs border border-gray-300 rounded-lg px-3 py-2 inline-flex items-center gap-2 disabled:opacity-50">
                 <FontAwesomeIcon icon={faPlay} />Resume

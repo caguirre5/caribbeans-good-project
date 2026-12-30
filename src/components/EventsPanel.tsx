@@ -1,406 +1,57 @@
-import Loader from './Loader';
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  collection,
-  getDocs,
-  getFirestore,
-  orderBy,
-  query,
-  Timestamp,
-} from "firebase/firestore";
-import { getAuth, onAuthStateChanged, User } from "firebase/auth";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faCalendarDays,
-  faClock,
-  faLocationDot,
-  faStar,
-  faChevronDown,
-  faChevronUp,
-} from "@fortawesome/free-solid-svg-icons";
+import { useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCalendarDays, faRotate, faCircleNotch, faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
+import useEventOverview from '../hooks/useEventOverview';
+import { formatParticipationDate, participationAction, participationLabels, type ParticipationEvent } from '../utils/eventParticipation';
+import EventParticipationDialog from './EventParticipationDialog';
+import { EventCoverImage } from './EventCoverInput';
+import '../styles/admin-forms.css';
 
-type EventStatus = "draft" | "published" | "cancelled";
-
-type CompanyEventDoc = {
-  id: string;
-  title: string;
-  description?: string | null;
-  location?: string | null;
-
-  startAt?: any; // Timestamp
-  endAt?: any | null;
-
-  isAllDay?: boolean | null;
-  startDate?: string | null; // "YYYY-MM-DD"
-  endDate?: string | null;
-
-  tag?: string | null;
-
-  status: EventStatus;
-  isPinned?: boolean | null;
-
-  createdAt?: any;
-  updatedAt?: any;
-};
-
-// const statusBadge: Record<EventStatus, string> = {
-//   draft: "bg-gray-100 text-gray-700 border-gray-200",
-//   published: "bg-green-100 text-green-700 border-green-200",
-//   cancelled: "bg-red-100 text-red-700 border-red-200",
-// };
-
-// const statusLabel: Record<EventStatus, string> = {
-//   draft: "Draft",
-//   published: "Published",
-//   cancelled: "Cancelled",
-// };
-
-const isEventStatus = (v: any): v is EventStatus =>
-  v === "draft" || v === "published" || v === "cancelled";
-
-const safeStr = (v: any) => (v == null ? "" : String(v));
-
-const tsToDate = (t: any): Date | null => {
-  try {
-    if (!t) return null;
-    if (t instanceof Timestamp) return t.toDate();
-    if (t?.toDate) return t.toDate();
-    const s = t.seconds ?? t._seconds;
-    if (typeof s !== "number") return null;
-    return new Date(s * 1000);
-  } catch {
-    return null;
-  }
-};
-
-const parseISODate = (iso?: string | null): Date | null => {
-  if (!iso) return null;
-  const [y, m, d] = iso.split("-").map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d);
-  return isNaN(dt.getTime()) ? null : dt;
-};
-
-const formatDateOnly = (d: Date) =>
-  d.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-  });
-
-const formatDateTime = (d: Date) =>
-  d.toLocaleString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-const monthChip = (d: Date) =>
-  d.toLocaleDateString(undefined, { month: "short" }).toUpperCase();
-
-const clampText = (s: string, max = 90) =>
-  s.length > max ? s.slice(0, max).trimEnd() + "…" : s;
-
-const getEventDates = (ev: CompanyEventDoc) => {
-  const allDay = !!ev.isAllDay;
-  if (allDay) {
-    const sd = parseISODate(ev.startDate);
-    const ed = parseISODate(ev.endDate);
-    return { isAllDay: true, start: sd, end: ed };
-  }
-  const s = tsToDate(ev.startAt);
-  const e = tsToDate(ev.endAt);
-  return { isAllDay: false, start: s, end: e };
-};
-
-const formatEventRange = (ev: CompanyEventDoc) => {
-  const { isAllDay, start, end } = getEventDates(ev);
-  if (!start) return "—";
-
-  if (isAllDay) {
-    if (end) return `${formatDateOnly(start)} → ${formatDateOnly(end)}`;
-    return `${formatDateOnly(start)} (all day)`;
-  }
-
-  if (end) return `${formatDateTime(start)} → ${formatDateTime(end)}`;
-  return formatDateTime(start);
-};
-
-type Props = {
-  limit?: number; // default 5
-  title?: string;
-  subtitle?: string;
-};
-
-const EventsPanel: React.FC<Props> = ({
-  limit = 5,
-  title = "Events & notes",
-  subtitle = "Seasonal updates & reminders.",
-}) => {
-  const db = getFirestore();
-  const auth = getAuth();
-
-  const [user, setUser] = useState<User | null>(auth.currentUser);
-  const [events, setEvents] = useState<CompanyEventDoc[]>([]);
-  const [loading, setLoading] = useState(false);
+type Props = { limit?: number; title?: string; subtitle?: string };
+export default function EventsPanel({ limit = 5, title = 'Events & notes', subtitle = 'Seasonal updates & reminders.' }: Props) {
+  const { currentUser, overview, loading, error, reload } = useEventOverview();
+  const [tab, setTab] = useState<'upcoming' | 'mine'>('upcoming');
   const [expanded, setExpanded] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    // asegura que el panel espere auth (para cumplir tus rules)
-    const unsub = onAuthStateChanged(auth, (u) => setUser(u));
-    return () => unsub();
-  }, [auth]);
-
-  const fetchEvents = async () => {
-    try {
-      setErrorMsg(null);
-      setLoading(true);
-
-      // SIN where => no índice compuesto
-      const q = query(collection(db, "companyEvents"), orderBy("startAt", "asc"));
-      const snap = await getDocs(q);
-
-      const list: CompanyEventDoc[] = snap.docs.map((d) => {
-        const raw = d.data() as any;
-        const status: EventStatus = isEventStatus(raw.status) ? raw.status : "draft";
-
-        return {
-          id: d.id,
-          title: raw.title ?? "",
-          description: raw.description ?? null,
-          location: raw.location ?? null,
-          startAt: raw.startAt ?? null,
-          endAt: raw.endAt ?? null,
-          isAllDay: raw.isAllDay ?? false,
-          startDate: raw.startDate ?? null,
-          endDate: raw.endDate ?? null,
-          tag: raw.tag ?? null,
-          isPinned: raw.isPinned ?? false,
-          status,
-          createdAt: raw.createdAt ?? null,
-          updatedAt: raw.updatedAt ?? null,
-        };
-      });
-
-      setEvents(list);
-    } catch (e: any) {
-      console.error("Error loading companyEvents:", e);
-      setEvents([]);
-      setErrorMsg(e?.message ?? "Failed to load events");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    // si no hay sesión, NO consultes (tus rules lo bloquean)
-    if (!user) {
-      setEvents([]);
-      return;
-    }
-    fetchEvents();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
-
-    const computed = useMemo(() => {
-    const now = new Date();
-
-    // “today” sin hora (00:00)
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-    const normalized = events
-        .map((e) => {
-        const { start, isAllDay } = getEventDates(e);
-
-        let isPast = false;
-
-        if (start) {
-            if (isAllDay) {
-            // ✅ all-day: past SOLO si es antes de hoy
-            const d0 = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-            isPast = d0.getTime() < today.getTime();
-            } else {
-            // ✅ timed: past por hora
-            isPast = start.getTime() < now.getTime();
-            }
-        }
-
-        return { ...e, _start: start, _isPast: isPast };
-        })
-        .filter((e) => !!e._start)
-        .filter((e) => e.status === "published")
-        .filter((e) => e.status !== "cancelled");
-
-    const upcoming = normalized
-        .filter((e) => !e._isPast)
-        .sort((a, b) => (a._start!.getTime() - b._start!.getTime()));
-
-    // pinned primero (solo dentro de upcoming)
-    const pinned = upcoming.filter((e) => !!e.isPinned);
-    const rest = upcoming.filter((e) => !e.isPinned);
-
-    const merged = [...pinned, ...rest];
-
-    return {
-        all: merged,
-        top: merged.slice(0, limit),
-        remaining: merged.slice(limit),
-        total: merged.length,
-    };
-    }, [events, limit]);
-
-
-  const EventCard = ({ ev }: { ev: CompanyEventDoc & { _isPast?: boolean; _start?: Date | null } }) => {
-    const { start, isAllDay } = getEventDates(ev);
-    const chip = start ? monthChip(start) : "—";
-
-    return (
-      <div
-        className="bg-white rounded-xl border border-gray-200 shadow-sm
-                   px-4 py-3 flex items-start sm:items-center justify-between gap-3
-                   hover:border-gray-300 transition"
-      >
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-12 flex-shrink-0">
-            <div className="text-[11px] font-semibold text-gray-500 tracking-wide">
-              {chip}
-            </div>
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <p className="text-sm font-semibold text-gray-900 truncate">
-                {ev.title}
-              </p>
-
-              {ev.isPinned ? (
-                <span className="inline-flex items-center gap-1 text-[10px] px-2 py-[2px] rounded-full border bg-yellow-50 border-yellow-200 text-yellow-700 uppercase tracking-wide">
-                  <FontAwesomeIcon icon={faStar} />
-                  pinned
-                </span>
-              ) : null}
-
-              {/* <span
-                className={[
-                  "text-[10px] px-2 py-[2px] rounded-full border uppercase tracking-wide",
-                  statusBadge[ev.status],
-                ].join(" ")}
-              >
-                {statusLabel[ev.status]}
-              </span> */}
-            </div>
-
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
-              <span className="inline-flex items-center gap-1">
-                <FontAwesomeIcon
-                  icon={isAllDay ? faCalendarDays : faClock}
-                  className="text-gray-400"
-                />
-                {formatEventRange(ev)}
-              </span>
-
-              {ev.location ? (
-                <span className="inline-flex items-center gap-1">
-                  <FontAwesomeIcon icon={faLocationDot} className="text-gray-400" />
-                  {safeStr(ev.location)}
-                </span>
-              ) : null}
-            </div>
-
-            {ev.description ? (
-              <p className="mt-1 text-xs text-gray-700">
-                {clampText(safeStr(ev.description), 90)}
-              </p>
-            ) : null}
-          </div>
-        </div>
+  const [selected, setSelected] = useState<{ id: string; intent: 'view' | 'join' } | null>(null);
+  const mine = overview?.mine || [];
+  const upcoming = (overview?.events || []).filter(event => !event.ended && (!event.trip || event.trip.showInEvents)).sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || (a.startAtMs || 0) - (b.startAtMs || 0));
+  const myEvents = [...mine].sort((a, b) => (b.entry.updatedAtMs || 0) - (a.entry.updatedAtMs || 0)).map(item => item.event);
+  const events = tab === 'upcoming' ? upcoming : myEvents;
+  const visible = expanded ? events : events.slice(0, limit);
+  const open = (event: ParticipationEvent, intent: 'view' | 'join') => setSelected({ id: event.id, intent });
+  return <section className="overflow-hidden rounded-xl border border-[#044421]/10 bg-white shadow-sm">
+    <header className="flex items-start justify-between gap-3 border-b border-gray-200 px-4 py-3">
+      <div className="flex min-w-0 items-start gap-2"><FontAwesomeIcon icon={faCalendarDays} className="mt-1 text-[#044421]" />
+        <div><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-gray-500">{subtitle}</p></div></div>
+      <div className="admin-form"><button type="button" title="Refresh events" aria-label="Refresh events" disabled={loading} onClick={reload}><FontAwesomeIcon icon={faRotate} /></button></div>
+    </header>
+    <div className="space-y-3 p-3">
+      <div className="admin-form flex flex-wrap gap-2" role="group" aria-label="Event views">
+        <button type="button" aria-pressed={tab === 'upcoming'} onClick={() => { setTab('upcoming'); setExpanded(false); }}>Upcoming ({upcoming.length})</button>
+        <button type="button" aria-pressed={tab === 'mine'} onClick={() => { setTab('mine'); setExpanded(false); }}>My participation ({mine.length})</button>
       </div>
-    );
-  };
-
-  return (
-    <div className="rounded-2xl border border-[#044421]/10 bg-white shadow-sm overflow-hidden">
-      {/* Header */}
-      <div className="px-3 py-3 border-b border-[#044421]/10">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-start gap-2 min-w-0">
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#044421]/10 shrink-0">
-              <FontAwesomeIcon icon={faCalendarDays} className="text-[#044421] text-sm" />
-            </span>
-
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold leading-tight">{title}</p>
-              <p className="text-[11px] text-[#044421]/60 leading-snug mt-0.5">
-                {subtitle}
-              </p>
-            </div>
-          </div>
-
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#044421]/10 text-[#044421] font-medium shrink-0">
-            {loading ? "Loading…" : `${computed.total} total`}
-          </span>
-        </div>
-      </div>
-
-      {/* Body */}
-      <div className="p-3">
-        {!user ? (
-          <div className="rounded-xl border border-[#044421]/10 bg-[#f6faf7] p-3">
-            <p className="text-sm font-semibold text-[#044421]">Sign in required</p>
-            <p className="text-xs text-[#044421]/70 mt-1">
-              You must be signed in to view events.
-            </p>
-          </div>
-        ) : errorMsg ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-3">
-            <p className="text-sm font-semibold text-red-700">Could not load events</p>
-            <p className="text-xs text-red-700/80 mt-1 break-words">{errorMsg}</p>
-          </div>
-        ) : loading ? (
-          <Loader label="Loading events..." />
-        ) : computed.top.length === 0 ? (
-          <div className="rounded-xl border border-[#044421]/10 bg-[#f6faf7] p-3">
-            <p className="text-sm font-semibold text-[#044421]">No upcoming events</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {computed.top.map((ev) => (
-              <EventCard key={ev.id} ev={ev as any} />
-            ))}
-
-            {computed.remaining.length > 0 && (
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setExpanded((v) => !v)}
-                  className="w-full h-10 rounded-xl border border-gray-200 bg-white hover:bg-gray-50
-                             text-sm font-medium inline-flex items-center justify-center gap-2"
-                >
-                  <span>
-                    {expanded ? "Hide" : "Show"} {computed.remaining.length} more
-                  </span>
-                  <FontAwesomeIcon icon={expanded ? faChevronUp : faChevronDown} />
-                </button>
-
-                {expanded && (
-                  <div className="mt-2 space-y-2">
-                    {computed.remaining.map((ev) => (
-                      <EventCard key={ev.id} ev={ev as any} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      {!currentUser ? <p className="text-sm text-gray-600">Sign in to view events.</p> : loading ? <p role="status" className="py-5 text-center text-sm"><FontAwesomeIcon icon={faCircleNotch} spin className="mr-2 motion-reduce:animate-none" />Loading events...</p> :
+        error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> :
+          !events.length ? <p className="py-4 text-sm text-gray-500">{tab === 'mine' ? 'No participation yet.' : 'No upcoming events.'}</p> :
+            <div className="space-y-3">{visible.map(event => {
+              const entry = mine.find(item => item.event.id === event.id)?.entry;
+              const active = entry && ['interested', 'pending', 'confirmed'].includes(entry.status);
+              return <article key={event.id} className="space-y-2 rounded-lg border border-gray-200 p-3">
+                <EventCoverImage src={event.cover?.url} alt={event.cover?.alt || event.title} fallbackTitle={event.title} />
+                <h3 className="break-words text-sm font-semibold text-gray-900">{event.title}{event.isPinned && <span className="ml-2 text-xs font-normal text-gray-500">Pinned</span>}</h3>
+                <p className="text-xs text-gray-600">{formatParticipationDate(event)}</p>
+                {event.location && <p className="break-words text-xs text-gray-600">{event.location}</p>}
+                {event.status === 'cancelled' ? <p className="text-xs font-semibold text-red-700">Event cancelled</p> : entry && <p className={`text-xs font-semibold ${entry.status === 'confirmed' ? 'text-green-800' : 'text-gray-700'}`}>{participationLabels[entry.status]}</p>}
+                {event.participation.mode !== 'none' && !active && !event.past && event.closedReason && <p className="text-xs text-gray-500">{event.closedReason}</p>}
+                <div className="admin-form flex flex-wrap gap-2 pt-1">
+                  <button type="button" onClick={() => open(event, 'view')}>{entry ? 'View participation' : 'View details'}</button>
+                  {!active && entry?.status !== 'declined' && event.participation.mode !== 'none' && !event.closedReason && <button type="button" className="admin-primary-button" onClick={() => open(event, 'join')}>{participationAction(event)}</button>}
+                </div>
+              </article>;
+            })}
+              {events.length > limit && <div className="admin-form"><button type="button" className="w-full" onClick={() => setExpanded(value => !value)}><FontAwesomeIcon icon={expanded ? faChevronUp : faChevronDown} />{expanded ? 'Show fewer' : `Show ${events.length - limit} more`}</button></div>}
+            </div>}
     </div>
-  );
-};
-
-export default EventsPanel;
+    {selected && <EventParticipationDialog eventId={selected.id} initialIntent={selected.intent} onClose={() => setSelected(null)} onChanged={reload} />}
+  </section>;
+}

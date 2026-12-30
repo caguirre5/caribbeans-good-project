@@ -96,6 +96,38 @@ test('event publication no longer treats an HTTP success as proof of a complete 
   const source = fs.readFileSync(path.join(__dirname, '../src/pages/Portal/AdminSection/EventsManager.tsx'), 'utf8');
   assert.match(source, /bulkEmailSucceeded\(result\)/);
   assert.match(source, /`publish_\$\{publishFor\.id\}`/);
-  assert.match(source, /<BulkEmailHistory/);
+  assert.doesNotMatch(source, /<BulkEmailHistory/);
+  assert.match(source, /await finishEventPublication\(result\)/);
   assert.match(source, /controller\.signal, setBulkResult/);
+});
+
+test('a completed event send can finish publication from Broadcasts without a second send or reopening a cancelled event', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/utils/eventPublication.ts'), 'utf8');
+  const broadcasts = fs.readFileSync(path.join(__dirname, '../src/pages/Portal/AdminSection/BroadcastsManager.tsx'), 'utf8');
+  assert.match(broadcasts, /await finishEventPublication\(completed\)/);
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const module = { exports: {} };
+  const updates = [];
+  let status = 'draft';
+  vm.runInNewContext(compiled, { exports: module.exports, require: name => {
+    if (name === './bulkEmail') return setup([]);
+    assert.equal(name, 'firebase/firestore');
+    return {
+      getFirestore: () => ({}), doc: (_, collection, id) => `${collection}/${id}`, serverTimestamp: () => 'server-time',
+      runTransaction: (_, execute) => execute({
+        get: async () => ({ exists: () => true, data: () => ({ status }) }),
+        update: (ref, fields) => { updates.push([ref, fields.status]); status = fields.status; },
+      }),
+    };
+  } });
+  const { finishEventPublication } = module.exports;
+  const completed = job({ purpose: 'event_publish', eventId: 'event-1' });
+  assert.equal(await finishEventPublication({ ...completed, failed: 1 }), false);
+  assert.equal(await finishEventPublication({ ...completed, purpose: 'event_reminder' }), false);
+  await finishEventPublication(completed);
+  await finishEventPublication(completed);
+  assert.deepEqual(updates, [['companyEvents/event-1', 'published']]);
+  status = 'cancelled';
+  await assert.rejects(finishEventPublication(completed), /deleted or cancelled/);
+  assert.equal(updates.length, 1);
 });

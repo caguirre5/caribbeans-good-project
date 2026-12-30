@@ -58,7 +58,7 @@ test('labels, focus, icon sizing, and disabled states have consistent definition
   assert.ok(shared.toString().includes('prefers-reduced-motion: reduce'));
 });
 
-test('Broadcasts opts in without leaking its styles to Events or other screens', () => {
+test('requested admin forms opt in without leaking styles to other screen surfaces', () => {
   assert.match(page, /import '\.\.\/\.\.\/\.\.\/styles\/admin-forms\.css';/);
   assert.match(page, /className="broadcast-manager admin-form admin-form-surface"/);
   assert.match(page, /className="admin-primary-button"/);
@@ -69,7 +69,10 @@ test('Broadcasts opts in without leaking its styles to Events or other screens',
       assert.ok(selector.startsWith('.admin-form'), `Unscoped shared selector: ${selector}`);
     }
   });
-  assert.doesNotMatch(read('src/pages/Portal/AdminSection/EventsManager.tsx'), /admin-forms\.css/);
+  const events = read('src/pages/Portal/AdminSection/EventsManager.tsx');
+  assert.match(events, /import '\.\.\/\.\.\/\.\.\/styles\/admin-forms\.css';/);
+  assert.match(events, /className="admin-form admin-form-surface"/);
+  assert.match(events, /<div className="w-full">/);
 });
 
 test('feature layout does not redefine control skins or reuse the email palette', () => {

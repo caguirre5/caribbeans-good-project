@@ -287,8 +287,22 @@ service cloud.firestore {
     }
 
     match /companyEvents/{eventId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      // Customer reads use the API so draft trip retrospectives stay private.
+      allow read: if isAdmin() || isDeveloper();
+      // Creation, editing, cancellation and deletion use the validated backend.
+      allow create, delete: if false;
+      // Retain only the existing publish-after-bulk-email acknowledgement.
+      allow update: if (isAdmin() || isDeveloper())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && resource.data.status != 'cancelled'
+        && request.resource.data.status == 'published'
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /eventParticipants/{participantId} {
+      allow read, write: if false;
+    }
+    match /eventParticipationOperations/{operationId} {
+      allow read, write: if false;
     }
 
     match /inventoryItems/{itemId} {

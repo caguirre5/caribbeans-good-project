@@ -4,6 +4,7 @@ import { faAlignLeft, faArrowDown, faArrowUp, faBoxArchive, faCircleCheck, faCir
   faHeading, faImage, faLink, faListUl, faMobileScreenButton, faPaperPlane, faPause, faPlus, faRotateRight, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
 import BulkEmailHistory, { BulkEmailResult } from '../../../components/BulkEmailHistory';
 import { bulkEmailRequest, runBulkEmailJob, type BulkEmailJob } from '../../../utils/bulkEmail';
+import { finishEventPublication } from '../../../utils/eventPublication';
 import { broadcastContentKey, getBroadcastLibrary, moveBroadcastBlock, newBroadcastBlock, newBroadcastDraft,
   type BroadcastBlock, type BroadcastDraft, type BroadcastGroup, type BroadcastLibrary, type BroadcastPreview,
   type BroadcastTemplate, type BroadcastUser } from '../../../utils/broadcasts';
@@ -199,6 +200,7 @@ export default function BroadcastsManager() {
         if (showScreen) setSendScreen({ phase: 'sending', job: progress });
       });
       latest = completed;
+      await finishEventPublication(completed);
       return completed;
     } finally {
       worker.current = null;
@@ -425,8 +427,8 @@ export default function BroadcastsManager() {
     </div>}
 
     {view === 'history' && <BulkEmailHistory revision={historyRevision} disabled={busy}
-      activeJob={result?.id === runningId ? result : null} eventStatuses={{}} purposeFilter="general"
-      title="Broadcast history" onPause={() => worker.current?.abort()} onResume={async (job, retry) => { await runSend(job, retry, job.draftId === draft.id); }} />}
+      activeJob={result?.id === runningId ? result : null}
+      onPause={() => worker.current?.abort()} onResume={async (job, retry) => { await runSend(job, retry, job.purpose === 'general' && job.draftId === draft.id); }} />}
 
     {confirming && preview && <div className="broadcast-modal-backdrop" onClick={() => { if (!busy) setConfirming(false); }}>
       <section ref={confirmation} tabIndex={-1} className="broadcast-modal" role="dialog" aria-modal="true" aria-labelledby="broadcast-confirm-title" onClick={event => event.stopPropagation()}>

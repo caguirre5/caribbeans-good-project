@@ -60,10 +60,12 @@ function composer(backend) {
     return module.exports;
   }
   const api = load('src/utils/broadcasts.ts', { './bulkEmail': { bulkEmailRequest: request } });
+  const History = () => null;
   const Component = load('src/pages/Portal/AdminSection/BroadcastsManager.tsx', {
     react,
     '@fortawesome/react-fontawesome': { FontAwesomeIcon: () => null },
-    '../../../components/BulkEmailHistory': { __esModule: true, default: () => null, BulkEmailResult: () => null },
+    '../../../components/BulkEmailHistory': { __esModule: true, default: History, BulkEmailResult: () => null },
+    '../../../utils/eventPublication': { finishEventPublication: async () => false },
     '../../../utils/broadcasts': api,
     '../../../utils/bulkEmail': { bulkEmailRequest: request, runBulkEmailJob: async (id, retry, signal, progress) => {
       let job;
@@ -89,7 +91,7 @@ function composer(backend) {
     }
     render();
   };
-  return { render, settle, all, label, button, requests };
+  return { render, settle, all, label, button, requests, history: () => all().find(node => node.type === History) };
 }
 
 function allText(node) {
@@ -97,6 +99,17 @@ function allText(node) {
   if (node && typeof node === 'object') return allText(node.props?.children);
   return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
 }
+
+test('the global history opens in the Broadcasts Send history tab without sending mail', async () => {
+  const backend = createBackend();
+  const ui = composer(backend);
+  await ui.settle();
+  assert.equal(ui.history(), undefined);
+  ui.button('Send history').props.onClick(); ui.render();
+  assert.ok(ui.history());
+  assert.equal(ui.history().props.purposeFilter, undefined);
+  assert.equal(backend.calls.length, 0);
+});
 
 test('fill message, select two-account group, confirm and send without a save or self-test step', async () => {
   const backend = createBackend();

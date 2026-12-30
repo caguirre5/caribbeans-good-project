@@ -68,7 +68,8 @@ test('the composer sends directly with a recipient confirmation and optional sav
   assert.doesNotMatch(page, /sendTestBroadcast|testJobId|Inbox preview text/);
   assert.match(page, /Save for later/);
   assert.match(page, /<summary>Saved messages<\/summary>/);
-  assert.match(page, /purposeFilter="general"/);
+  assert.match(page, /view === 'history' && <BulkEmailHistory/);
+  assert.doesNotMatch(page, /purposeFilter="general"/);
   assert.match(page, /type="checkbox" checked=\{audienceReviewed\}/);
   assert.match(page, /disabled=\{busy \|\| !audienceReviewed \|\| !validPreview\}/);
   const admin = fs.readFileSync(path.join(__dirname, '../src/pages/Portal/AdminSection/Admin.tsx'), 'utf8');

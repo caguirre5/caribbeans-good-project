@@ -8,7 +8,8 @@ public website, loading screen, or generated email templates.
 
 Reusable styles live in `src/styles/admin-forms.css`. They are opt-in: add
 `admin-form` to the intended form container. Broadcasts is the first consumer.
-Events keeps its existing Tailwind implementation and is not restyled.
+The Events create/edit form and participation controls also opt in. The event
+list, existing mail dialogs and unrelated screens retain their current styles.
 
 ## Controls
 
@@ -55,6 +56,35 @@ and selects or segmented controls for option sets.
 - Respect reduced-motion preferences for transitions.
 
 ## Reuse
+
+### Event Form Organization
+
+Keep a single continuous create/edit form, not a wizard or nested cards. Its
+sections follow Event details, Date & location, Participation, and Publication,
+with neutral dividers and one primary save/create action at the bottom. Preserve
+the existing list and publication workflow below the form.
+
+Keep the cover, gallery and optional video link in Event details. Only show
+itinerary and retrospective fields for Origin Trips. The Origin Trips admin
+view reuses the event editor rather than maintaining a second form. Trip
+registration mode is fixed; visibility in Events is a separate checkbox.
+
+Every date input has its own visible, associated label. Optional fields are
+marked in the label; time-zone metadata is separate from the label. Use the
+existing selected-state segmented controls for all-day/timed and checkboxes for
+pinning/open participation. Only applicable participation settings are shown.
+Do not repeat draft/publication advice in several places or introduce another
+control palette. Display validation beside the relevant fields and preserve
+the existing save, confirmation and recovery handlers.
+
+`AdminFieldLabel` adds an associated label and an optional information icon.
+Use help sparingly for non-obvious business semantics, not obvious fields such
+as title, description, location or image selection. In Events, keep it only for
+participation mode, registration confirmation, total places and closing deadline.
+Help opens only on click/tap or keyboard activation (Enter/Space), never hover or
+focus alone. Do not add a native title tooltip to these click-only controls.
+Support toggling, Escape, outside dismissal, keyboard access and small screens
+without altering form values. Keep the button outside the actual label.
 
 Import the shared stylesheet before feature-specific layout styles:
 

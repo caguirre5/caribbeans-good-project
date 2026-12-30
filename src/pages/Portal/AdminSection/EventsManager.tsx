@@ -1,20 +1,15 @@
 import Loader from '../../../components/Loader';
-import BulkEmailHistory, { BulkEmailResult } from '../../../components/BulkEmailHistory';
+import { BulkEmailResult } from '../../../components/BulkEmailHistory';
 import { startBulkEmail, runBulkEmailJob, bulkEmailSucceeded, bulkEmailProblem, type BulkEmailJob } from '../../../utils/bulkEmail';
+import { finishEventPublication } from '../../../utils/eventPublication';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   getFirestore,
   collection,
-  addDoc,
   getDocs,
-  deleteDoc,
   doc,
-  serverTimestamp,
   query,
   orderBy,
-  Timestamp,
-  updateDoc,
-  runTransaction,
 } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -31,7 +26,20 @@ import {
   faPaperPlane,
   faBell,
   faPause,
+  faUsers,
+  faPlane,
 } from "@fortawesome/free-solid-svg-icons";
+import useEventMutation from '../../../hooks/useEventMutation';
+import EventParticipationFields from '../../../components/EventParticipationFields';
+import EventParticipants from '../../../components/EventParticipants';
+import EventModal from '../../../components/EventModal';
+import EventMutationFeedback from '../../../components/EventMutationFeedback';
+import AdminFieldLabel from '../../../components/AdminFieldLabel';
+import EventCoverInput, { EventCoverImage } from '../../../components/EventCoverInput';
+import EventGalleryInput from '../../../components/EventGalleryInput';
+import EventAudienceFields from '../../../components/EventAudienceFields';
+import { defaultParticipation, defaultTripParticipation, newOriginTrip, eventEmailNotice, type ParticipationConfig, type EventOperation, type EventCover, type EventCoverDraft, type OriginTrip, type EventAudience } from '../../../utils/eventParticipation';
+import '../../../styles/admin-forms.css';
 
 type EventStatus = "draft" | "published" | "cancelled";
 
@@ -57,6 +65,14 @@ type CompanyEventDoc = {
   isPinned?: boolean | null;
   createdAt?: any;
   updatedAt?: any;
+  participation?: ParticipationConfig;
+  participationRevision?: number;
+  participantCount?: number;
+  cover?: EventCover | null;
+  gallery?: EventCover[];
+  videoId?: string | null;
+  trip?: OriginTrip | null;
+  audience?: EventAudience | null;
 };
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -351,8 +367,22 @@ const buildReminderEmailHTML = (ev: CompanyEventDoc, adminMessage?: string) => {
   });
 };
 
-const EventsManager: React.FC = () => {
+const EventsManager: React.FC<{ tripEditor?: boolean }> = ({ tripEditor = false }) => {
   const db = getFirestore();
+  const mutation = useEventMutation();
+  const newEventId = useRef<string | null>(null);
+  const [participation, setParticipation] = useState<ParticipationConfig>(tripEditor ? defaultTripParticipation : defaultParticipation);
+  const [trip, setTrip] = useState<OriginTrip | null>(() => tripEditor ? newOriginTrip(false) : null);
+  const [audience, setAudience] = useState<EventAudience>({ mode: 'all' });
+  const [gallery, setGallery] = useState<EventCoverDraft[]>([]);
+  const [videoUrl, setVideoUrl] = useState('');
+  const [participantsFor, setParticipantsFor] = useState<string | null>(null);
+  const [confirmSave, setConfirmSave] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [listFilter, setListFilter] = useState('all');
+  const [listError, setListError] = useState('');
+  const [cover, setCover] = useState<EventCoverDraft | null>(null);
+  const [coverPreparing, setCoverPreparing] = useState(false);
 
   const [events, setEvents] = useState<CompanyEventDoc[]>([]);
   const [loadingList, setLoadingList] = useState(false);
@@ -390,7 +420,6 @@ const EventsManager: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
   const [bulkResult, setBulkResult] = useState<BulkEmailJob | null>(null);
   const [bulkRunningId, setBulkRunningId] = useState<string | null>(null);
-  const [bulkRevision, setBulkRevision] = useState(0);
   const bulkController = useRef<AbortController | null>(null);
   useEffect(() => () => bulkController.current?.abort(), []);
 
@@ -426,6 +455,11 @@ const EventsManager: React.FC = () => {
   }, [reminderFor, reminderMessage]);
 
   const resetForm = () => {
+    setAudience({ mode: 'all' });
+    setCover(null);
+    setGallery([]); setVideoUrl(''); setTrip(tripEditor ? newOriginTrip(false) : null);
+    setParticipation(tripEditor ? defaultTripParticipation() : defaultParticipation());
+    newEventId.current = null;
     setTitle("");
     setDescription("");
     setLocation("");
@@ -447,6 +481,7 @@ const EventsManager: React.FC = () => {
 
   const fetchEvents = async () => {
     try {
+      setListError('');
       setLoadingList(true);
       const q = query(collection(db, "companyEvents"), orderBy("startAt", "desc"));
       const snap = await getDocs(q);
@@ -454,9 +489,10 @@ const EventsManager: React.FC = () => {
         id: d.id,
         ...(d.data() as any),
       }));
-      setEvents(list);
+      setEvents(tripEditor ? list.filter(event => event.trip) : list);
     } catch (e) {
       console.error("Error loading events:", e);
+      setListError('Could not load events. Refresh the list and try again.');
     } finally {
       setLoadingList(false);
     }
@@ -494,7 +530,7 @@ const EventsManager: React.FC = () => {
       });
 
     const upcoming = withDates
-      .filter((e) => e.status !== "cancelled")
+      .filter((e) => listFilter === 'all' || e.status === listFilter)
       .sort((a, b) => {
         const sa = getEventDates(a).start?.getTime() ?? 0;
         const sb = getEventDates(b).start?.getTime() ?? 0;
@@ -506,7 +542,7 @@ const EventsManager: React.FC = () => {
     const cancelledCount = events.filter((e) => e.status === "cancelled").length;
 
     return { pinned, upcoming, publishedCount, draftCount, cancelledCount };
-  }, [events]);
+  }, [events, listFilter]);
 
   const startDateObjTimed = useMemo(() => fromLocalDateTimeInput(startAt), [startAt]);
   const endDateObjTimed = useMemo(() => fromLocalDateTimeInput(endAt), [endAt]);
@@ -515,6 +551,7 @@ const EventsManager: React.FC = () => {
 
   const canSubmit = useMemo(() => {
     if (!title.trim()) return false;
+    if (audience.mode === 'invited' && !audience.userIds.length) return false;
 
     if (isAllDay) {
       if (!startDate) return false;
@@ -533,6 +570,7 @@ const EventsManager: React.FC = () => {
     return true;
   }, [
     title,
+    audience,
     isAllDay,
     startDate,
     startDateObjAllDay,
@@ -542,6 +580,12 @@ const EventsManager: React.FC = () => {
   ]);
 
   const loadEventIntoForm = (ev: CompanyEventDoc) => {
+    setAudience(ev.audience ?? { mode: 'all' });
+    setCover(ev.cover || null);
+    setGallery(ev.gallery || []);
+    setVideoUrl(ev.videoId ? `https://www.youtube.com/watch?v=${ev.videoId}` : '');
+    setTrip(ev.trip || null);
+    setParticipation(ev.participation || defaultParticipation());
     setEditing(ev);
     setTitle(ev.title ?? "");
     setDescription((ev.description as any) ?? "");
@@ -571,11 +615,13 @@ const EventsManager: React.FC = () => {
     window?.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (confirmed = false) => {
+    if (submitting || mutation.busy || mutation.uncertain || coverPreparing) return;
     setFormError(null);
 
     const t = title.trim();
     if (!t) return setFormError("Title is required.");
+    if (audience.mode === 'invited' && !audience.userIds.length) return setFormError('Select at least one invited account.');
 
     // If not editing: always draft
     const effectiveStatus: EventStatus = editing ? status : "draft";
@@ -588,7 +634,12 @@ const EventsManager: React.FC = () => {
       status: effectiveStatus,
       isPinned: !!isPinned,
       isAllDay: !!isAllDay,
-      updatedAt: serverTimestamp(),
+      participation,
+      audience,
+      cover,
+      gallery,
+      videoUrl,
+      trip,
     };
 
     if (isAllDay) {
@@ -599,14 +650,12 @@ const EventsManager: React.FC = () => {
       if (ed && ed.getTime() < sd.getTime())
         return setFormError("End date cannot be earlier than start date.");
 
-      const sortTs = Timestamp.fromDate(new Date(sd.getFullYear(), sd.getMonth(), sd.getDate(), 0, 0, 0));
-
       payload = {
         ...payload,
         startDate,
         endDate: endDate || null,
-        startAt: sortTs,
-        endAt: null,
+        startAtMs: sd.getTime(),
+        endAtMs: null,
       };
     } else {
       const s = fromLocalDateTimeInput(startAt);
@@ -619,41 +668,38 @@ const EventsManager: React.FC = () => {
         ...payload,
         startDate: null,
         endDate: null,
-        startAt: Timestamp.fromDate(s),
-        endAt: en ? Timestamp.fromDate(en) : null,
+        startAtMs: s.getTime(),
+        endAtMs: en ? en.getTime() : null,
       };
     }
 
+    if (participation.mode === 'registration' && participation.capacity != null && (!Number.isSafeInteger(participation.capacity) || participation.capacity < 1)) return setFormError('Places must be a positive whole number, or left blank.');
+    if (editing?.participantCount && !confirmed) { setConfirmSave(true); return; }
     try {
       setSubmitting(true);
-
-      if (editing) {
-        await updateDoc(doc(db, "companyEvents", editing.id), payload);
-      } else {
-        await addDoc(collection(db, "companyEvents"), {
-          ...payload,
-          createdAt: serverTimestamp(),
-        });
-      }
-
-      resetForm();
-      fetchEvents();
+      newEventId.current ??= doc(collection(db, 'companyEvents')).id;
+      const result = await mutation.perform('save', { eventId: editing?.id || newEventId.current,
+        expectedRevision: editing?.participationRevision || 0, event: payload });
+      if (result) resolved(result);
     } catch (e) {
       console.error("Error saving event:", e);
-      alert("Failed to save event.");
+      setFormError('Failed to save event.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const resolved = (result: EventOperation) => {
+    setConfirmSave(false); setConfirmOpen(false); setToDelete(null);
+    setNotice(eventEmailNotice(result)); resetForm(); void fetchEvents();
   };
 
   const confirmDelete = async () => {
     if (!toDelete) return;
     try {
       setDeleting(true);
-      await deleteDoc(doc(db, "companyEvents", toDelete.id));
-      setConfirmOpen(false);
-      setToDelete(null);
-      fetchEvents();
+      const result = await mutation.perform('delete', { eventId: toDelete.id, expectedRevision: toDelete.participationRevision || 0 });
+      if (result) resolved(result);
     } catch (e) {
       console.error("Error deleting event:", e);
     } finally {
@@ -670,25 +716,11 @@ const EventsManager: React.FC = () => {
     try {
       if (payload) setBulkResult(await startBulkEmail(payload, controller.signal));
       const result = await runBulkEmailJob(jobId, retryFailed, controller.signal, setBulkResult);
-      if (result.purpose === 'event_publish' && result.eventId && bulkEmailSucceeded(result)) {
-        // The saved job prevents duplicate emails if this Firestore update needs another attempt.
-        const eventRef = doc(db, 'companyEvents', result.eventId);
-        await runTransaction(db, async transaction => {
-          const event = await transaction.get(eventRef);
-          if (!event.exists() || event.data().status === 'cancelled') {
-            throw new Error('Email requests were accepted, but the event was deleted or cancelled and was not published.');
-          }
-          if (event.data().status !== 'published') transaction.update(eventRef, {
-            status: 'published', updatedAt: serverTimestamp(),
-          });
-        });
-        void fetchEvents();
-      }
+      if (await finishEventPublication(result)) void fetchEvents();
       return result;
     } finally {
       bulkController.current = null;
       setBulkRunningId(null);
-      setBulkRevision(value => value + 1);
     }
   };
 
@@ -777,21 +809,25 @@ const EventsManager: React.FC = () => {
   const EventCard = ({ ev }: { ev: CompanyEventDoc & { _isPast?: boolean } }) => {
     const { start, isAllDay: evAllDay } = getEventDates(ev);
     const chip = start ? monthChip(start) : "—";
+    const image = ev.cover || ev.gallery?.[0];
+    const reviewPublication = !!ev.trip || ev.audience?.mode === 'invited';
 
     return (
       <div
         className="bg-white rounded-xl border border-gray-200 shadow-sm
-                   px-4 py-3 flex items-start sm:items-center justify-between gap-3
+                   px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3
                    hover:border-gray-300 transition"
       >
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-12 flex-shrink-0">
+          {image ? <EventCoverImage src={image.url} alt={image.alt || ev.title} className="aspect-video w-20 shrink-0 sm:w-24" /> : <div className="w-12 flex-shrink-0">
             <div className="text-[11px] font-semibold text-gray-500 tracking-wide">{chip}</div>
-          </div>
+          </div>}
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <p className="text-sm font-semibold text-gray-900 truncate">{ev.title}</p>
+              {ev.trip && <span className="text-xs text-gray-600"><FontAwesomeIcon icon={faPlane} className="mr-1" />{ev.trip.showInEvents ? 'Origin trip / Events' : 'Origin trip'}</span>}
+              {ev.audience?.mode === 'invited' && <span className="text-xs text-gray-600">Invited only</span>}
 
               {ev.isPinned ? (
                 <span className="inline-flex items-center gap-1 text-[10px] px-2 py-[2px] rounded-full border bg-yellow-50 border-yellow-200 text-yellow-700 uppercase tracking-wide">
@@ -844,24 +880,28 @@ const EventsManager: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0">
+          {(ev.participation?.mode && ev.participation.mode !== 'none' || !!ev.participantCount) && <button type="button" title="Manage participants and email updates" aria-label={`Participants for ${ev.title}`}
+            disabled={mutation.busy || mutation.uncertain || coverPreparing} onClick={() => setParticipantsFor(ev.id)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white hover:bg-gray-50"><FontAwesomeIcon icon={faUsers} /></button>}
           {/* Publish button only when DRAFT */}
           {ev.status === "draft" ? (
             <button
               type="button"
-              onClick={() => openPublish(ev)}
+              onClick={() => { if (reviewPublication) { loadEventIntoForm(ev); setStatus('published'); } else openPublish(ev); }}
+              disabled={mutation.busy || mutation.uncertain || coverPreparing}
               className="h-9 w-9 rounded-lg border border-gray-200 bg-white hover:bg-green-50 hover:border-green-200
                          inline-flex items-center justify-center"
-              title="Publish & notify users"
+              title={ev.trip ? 'Review trip publication' : reviewPublication ? 'Review invited publication' : 'Publish & notify users'}
             >
               <FontAwesomeIcon icon={faPaperPlane} className="text-green-700" />
             </button>
           ) : null}
 
           {/* Reminder button only when PUBLISHED */}
-          {ev.status === "published" ? (
+          {ev.status === "published" && (!ev.trip || ev.trip.showInEvents) ? (
             <button
               type="button"
               onClick={() => openReminder(ev)}
+              disabled={mutation.busy || mutation.uncertain || coverPreparing}
               className="h-9 w-9 rounded-lg border border-gray-200 bg-white hover:bg-blue-50 hover:border-blue-200
                          inline-flex items-center justify-center"
               title="Send reminder email"
@@ -873,6 +913,7 @@ const EventsManager: React.FC = () => {
           <button
             type="button"
             onClick={() => loadEventIntoForm(ev)}
+            disabled={mutation.busy || mutation.uncertain || coverPreparing}
             className="h-9 w-9 rounded-lg border border-gray-200 bg-white hover:bg-gray-50
                        inline-flex items-center justify-center"
             title="Edit event"
@@ -890,6 +931,7 @@ const EventsManager: React.FC = () => {
                        bg-white hover:bg-red-50 hover:border-red-200
                        inline-flex items-center justify-center"
             title="Delete event"
+            disabled={!!ev.participantCount || mutation.busy || mutation.uncertain || coverPreparing}
           >
             <FontAwesomeIcon icon={faTrash} className="text-red-600" />
           </button>
@@ -900,285 +942,150 @@ const EventsManager: React.FC = () => {
 
   return (
     <div className="w-full">
+      {notice && <p role="status" className="mb-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
       {/* CREATE / EDIT CARD */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-              <FontAwesomeIcon icon={faBullhorn} className="text-gray-700" />
-              <span>{editing ? "Edit event" : "Create event"}</span>
+      <div className="admin-form admin-form-surface">
+        <fieldset disabled={submitting || mutation.busy || mutation.uncertain || coverPreparing} className="min-w-0" aria-labelledby="event-editor-heading">
+          <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <h2 id="event-editor-heading" className="flex items-center gap-2 text-base font-semibold">
+              <FontAwesomeIcon icon={faBullhorn} className="text-gray-500" />
+              {tripEditor ? (editing ? 'Edit origin trip' : 'Create origin trip') : (editing ? 'Edit event' : 'Create event')}
             </h2>
-            <p className="text-xs text-gray-500 mt-1">Create announcements / activities that show in the dashboard.</p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center gap-2 text-xs">
-              <span className="px-2 py-1 rounded-full border bg-green-50 border-green-200 text-green-700">
-                {computed.publishedCount} published
-              </span>
-              <span className="px-2 py-1 rounded-full border bg-gray-50 border-gray-200 text-gray-700">
-                {computed.draftCount} draft
-              </span>
-              <span className="px-2 py-1 rounded-full border bg-red-50 border-red-200 text-red-700">
-                {computed.cancelledCount} cancelled
-              </span>
-            </div>
-
-            {editing && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="h-9 px-3 rounded-lg border border-gray-200 bg-white hover:bg-gray-50
-                           text-sm inline-flex items-center gap-2"
-                disabled={submitting}
-                title="Cancel editing"
-              >
-                <FontAwesomeIcon icon={faXmark} />
-                <span className="hidden sm:inline">Cancel</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* FORM GRID */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-          {/* Title */}
-          <div className="lg:col-span-6">
-            <label className="text-xs font-semibold text-gray-700">Title</label>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder='e.g. "Coffee Fair"'
-              className="mt-1 w-full h-10 rounded-lg border border-gray-300 px-3 text-sm
-                         focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-            />
-          </div>
-
-          {/* Status: only editable in edit mode */}
-          <div className="lg:col-span-3">
-            <label className="text-xs font-semibold text-gray-700">Status</label>
-
-            {!editing ? (
-              <div className="mt-1 h-10 rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm flex items-center text-gray-600">
-                Draft
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="hidden flex-wrap items-center gap-2 text-xs sm:flex">
+                <span className="rounded-full border border-green-200 bg-green-50 px-2 py-1 text-green-700">{computed.publishedCount} published</span>
+                <span className="rounded-full border border-gray-200 bg-gray-50 px-2 py-1 text-gray-700">{computed.draftCount} draft</span>
+                <span className="rounded-full border border-red-200 bg-red-50 px-2 py-1 text-red-700">{computed.cancelledCount} cancelled</span>
               </div>
-            ) : (
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as EventStatus)}
-                className="mt-1 w-full h-10 rounded-lg border border-gray-300 px-3 text-sm bg-white
-                           focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-              >
-                <option value="published">Published</option>
-                <option value="draft">Draft</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            )}
-          </div>
-
-          {/* Pinned */}
-          <div className="lg:col-span-3">
-            <label className="text-xs font-semibold text-gray-700">Pinned</label>
-            <button
-              type="button"
-              onClick={() => setIsPinned((p) => !p)}
-              className={[
-                "mt-1 w-full h-10 rounded-lg border text-sm inline-flex items-center justify-center gap-2 transition",
-                isPinned
-                  ? "bg-[#044421] text-white border-[#044421] hover:bg-[#06603a]"
-                  : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50",
-              ].join(" ")}
-              title="Pinned events appear at the top of the dashboard"
-            >
-              <FontAwesomeIcon icon={faStar} />
-              <span>{isPinned ? "Pinned" : "Not pinned"}</span>
-            </button>
-          </div>
-
-          {/* Tag */}
-          <div className="lg:col-span-4">
-            <label className="text-xs font-semibold text-gray-700">Tag (optional)</label>
-            <input
-              value={tag}
-              onChange={(e) => setTag(e.target.value)}
-              placeholder='e.g. "Seasonal", "Internal"'
-              className="mt-1 w-full h-10 rounded-lg border border-gray-300 px-3 text-sm
-                         focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-            />
-          </div>
-
-          {/* Time toggle */}
-          <div className="lg:col-span-4">
-            <label className="text-xs font-semibold text-gray-700">Time</label>
-            <div className="mt-1 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setIsAllDay(true)}
-                className={[
-                  "h-10 rounded-lg border text-sm font-medium transition inline-flex items-center justify-center gap-2",
-                  isAllDay
-                    ? "bg-[#044421] text-white border-[#044421] hover:bg-[#06603a]"
-                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50",
-                ].join(" ")}
-              >
-                <FontAwesomeIcon icon={faCalendarDays} />
-                All-day
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsAllDay(false)}
-                className={[
-                  "h-10 rounded-lg border text-sm font-medium transition inline-flex items-center justify-center gap-2",
-                  !isAllDay
-                    ? "bg-[#044421] text-white border-[#044421] hover:bg-[#06603a]"
-                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50",
-                ].join(" ")}
-              >
-                <FontAwesomeIcon icon={faClock} />
-                Timed
-              </button>
+              {editing && <button type="button" aria-label="Cancel editing" title="Cancel editing" onClick={resetForm} disabled={submitting}>
+                <FontAwesomeIcon icon={faXmark} />
+              </button>}
             </div>
-            <p className="mt-1 text-[11px] text-gray-500">
-              Create as <b>Draft</b>, then publish from the list when ready.
-            </p>
-          </div>
+          </header>
 
-          {/* Date */}
-          <div className="lg:col-span-4">
-            <label className="text-xs font-semibold text-gray-700">{isAllDay ? "Date range" : "Date & time"}</label>
-
-            <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {isAllDay ? (
-                <>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-gray-300 px-3 text-sm bg-white
-                               focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-                    title="Start date"
-                  />
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-gray-300 px-3 text-sm bg-white
-                               focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-                    title="End date (optional)"
-                  />
-                </>
-              ) : (
-                <>
-                  <input
-                    type="datetime-local"
-                    value={startAt}
-                    onChange={(e) => setStartAt(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-gray-300 px-3 text-sm bg-white
-                               focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-                    title="Start"
-                  />
-                  <input
-                    type="datetime-local"
-                    value={endAt}
-                    onChange={(e) => setEndAt(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-gray-300 px-3 text-sm bg-white
-                               focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-                    title="End (optional)"
-                  />
-                </>
-              )}
+          <section aria-labelledby="event-details-heading">
+            <h3 id="event-details-heading" className="mb-3 text-sm font-semibold">Event details</h3>
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-2 space-y-1"><AdminFieldLabel htmlFor="event-title" label="Title" />
+                <input id="event-title" value={title} onChange={event => setTitle(event.target.value)} placeholder="e.g. Producer cupping" aria-required="true" />
+              </div>
+              <div className="space-y-1"><AdminFieldLabel htmlFor="event-tag" label="Tag" optional />
+                <input id="event-tag" value={tag} onChange={event => setTag(event.target.value)} placeholder="e.g. Cupping" />
+              </div>
+              <div className="sm:col-span-3 space-y-1"><AdminFieldLabel htmlFor="event-description" label="Description" optional />
+                <textarea id="event-description" rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="Event details for your customers" />
+              </div>
             </div>
+            <EventCoverInput value={cover} onChange={setCover} onBusyChange={setCoverPreparing} disabled={submitting || mutation.busy || mutation.uncertain} />
+            <EventGalleryInput gallery={gallery} onChange={setGallery} videoUrl={videoUrl} onVideoChange={setVideoUrl} onBusyChange={setCoverPreparing} />
+          </section>
 
-            {isAllDay ? (
-              endDateObjAllDay && startDateObjAllDay && endDateObjAllDay.getTime() < startDateObjAllDay.getTime() ? (
-                <p className="text-[11px] text-red-600 mt-1">End date cannot be earlier than start date.</p>
-              ) : null
-            ) : endDateObjTimed && startDateObjTimed && endDateObjTimed.getTime() < startDateObjTimed.getTime() ? (
-              <p className="text-[11px] text-red-600 mt-1">End cannot be earlier than start.</p>
-            ) : null}
-          </div>
+          <section aria-labelledby="event-schedule-heading" className="mt-5 border-t border-gray-200 pt-4">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 id="event-schedule-heading" className="text-sm font-semibold">Date &amp; location</h3>
+              <p className="text-xs text-gray-500">{isAllDay ? "All-day dates / Europe/London" : `Time zone / ${Intl.DateTimeFormat().resolvedOptions().timeZone}`}</p>
+            </div>
+            <div className="mb-3 grid max-w-sm grid-cols-2 gap-2" role="group" aria-label="Event schedule">
+              <button type="button" aria-pressed={isAllDay} onClick={() => setIsAllDay(true)}><FontAwesomeIcon icon={faCalendarDays} />All-day</button>
+              <button type="button" aria-pressed={!isAllDay} onClick={() => setIsAllDay(false)}><FontAwesomeIcon icon={faClock} />Timed</button>
+            </div>
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+              {isAllDay ? <>
+                <div className="space-y-1"><AdminFieldLabel htmlFor="event-start-date" label="Start date" />
+                  <input id="event-start-date" type="date" value={startDate} onChange={event => setStartDate(event.target.value)} title="Start date" aria-required="true" />
+                </div>
+                <div className="space-y-1"><AdminFieldLabel htmlFor="event-end-date" label="End date" optional />
+                  <input id="event-end-date" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} title="End date (optional)"
+                    aria-invalid={!!(endDateObjAllDay && startDateObjAllDay && endDateObjAllDay.getTime() < startDateObjAllDay.getTime())}
+                    aria-describedby={endDateObjAllDay && startDateObjAllDay && endDateObjAllDay.getTime() < startDateObjAllDay.getTime() ? "event-date-error" : undefined} />
+                </div>
+              </> : <>
+                <div className="space-y-1"><AdminFieldLabel htmlFor="event-start-time" label="Start date & time" />
+                  <input id="event-start-time" type="datetime-local" value={startAt} onChange={event => setStartAt(event.target.value)} title="Start" aria-required="true" />
+                </div>
+                <div className="space-y-1"><AdminFieldLabel htmlFor="event-end-time" label="End date & time" optional />
+                  <input id="event-end-time" type="datetime-local" value={endAt} onChange={event => setEndAt(event.target.value)} title="End (optional)"
+                    aria-invalid={!!(endDateObjTimed && startDateObjTimed && endDateObjTimed.getTime() < startDateObjTimed.getTime())}
+                    aria-describedby={endDateObjTimed && startDateObjTimed && endDateObjTimed.getTime() < startDateObjTimed.getTime() ? "event-date-error" : undefined} />
+                </div>
+              </>}
+            </div>
+            {isAllDay ? endDateObjAllDay && startDateObjAllDay && endDateObjAllDay.getTime() < startDateObjAllDay.getTime() ?
+              <p id="event-date-error" role="alert" className="mt-2 text-xs text-red-700">End date cannot be earlier than start date.</p> : null :
+              endDateObjTimed && startDateObjTimed && endDateObjTimed.getTime() < startDateObjTimed.getTime() ?
+                <p id="event-date-error" role="alert" className="mt-2 text-xs text-red-700">End cannot be earlier than start.</p> : null}
+            <div className="mt-3 space-y-1"><AdminFieldLabel htmlFor="event-location" label="Location" optional />
+              <input id="event-location" value={location} onChange={event => setLocation(event.target.value)} placeholder="Venue, address or link" />
+            </div>
+          </section>
 
-          {/* Location */}
-          <div className="lg:col-span-12">
-            <label className="text-xs font-semibold text-gray-700">
-              <span className="inline-flex items-center gap-2">
-                <FontAwesomeIcon icon={faLocationDot} className="text-gray-500" />
-                Location (optional)
-              </span>
+          {!tripEditor && <div className="mt-5 border-t border-gray-200 pt-4">
+            <label className="!flex items-center gap-2">
+              <input type="checkbox" checked={!!trip} disabled={!!editing?.participantCount && (!!editing.trip || participation.mode !== 'registration')} onChange={change => {
+                setTrip(change.target.checked ? editing?.trip || newOriginTrip(true) : null);
+                if (change.target.checked && participation.mode !== 'registration') setParticipation(defaultTripParticipation());
+              }} />
+              Origin trip
             </label>
-            <input
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder='e.g. "Glasgow HQ"'
-              className="mt-1 w-full h-10 rounded-lg border border-gray-300 px-3 text-sm
-                         focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-            />
-          </div>
+          </div>}
+          {trip && <section aria-labelledby="event-trip-heading" className="mt-4 space-y-3 border-t border-gray-200 pt-4">
+            <h3 id="event-trip-heading" className="text-sm font-semibold">Origin trip details</h3>
+            <label>Itinerary (optional)<textarea value={trip.itinerary} maxLength={10000} onChange={change => setTrip({ ...trip, itinerary: change.target.value })} /></label>
+            <label>Retrospective (optional)<textarea value={trip.recap} maxLength={10000} onChange={change => setTrip({ ...trip, recap: change.target.value })} /></label>
+            <label className="!flex items-center gap-2"><input type="checkbox" checked={trip.recapPublished} onChange={change => setTrip({ ...trip, recapPublished: change.target.checked })} />Publish in Past trips</label>
+          </section>}
 
-          {/* Description */}
-          <div className="lg:col-span-12">
-            <label className="text-xs font-semibold text-gray-700">Description (optional)</label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Write a short description…"
-              className="mt-1 w-full min-h-[90px] rounded-lg border border-gray-300 px-3 py-2 text-sm
-                         focus:outline-none focus:ring-2 focus:ring-[#044421]/25 focus:border-[#044421]/40"
-            />
-            <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500">
-              <span>Tip: Draft first, then publish from the list.</span>
-              <span>{description.length}/500</span>
+          <EventParticipationFields value={participation} onChange={setParticipation} registrationOnly={!!trip} modeLocked={!!editing?.participantCount} disabled={submitting || mutation.busy || mutation.uncertain} />
+
+          <section aria-labelledby="event-publication-heading" className="mt-5 border-t border-gray-200 pt-4">
+            <h3 id="event-publication-heading" className="mb-3 text-sm font-semibold">Publication</h3>
+            {trip && <label className="mb-3 !flex items-center gap-2"><input type="checkbox" checked={trip.showInEvents} onChange={change => setTrip({ ...trip, showInEvents: change.target.checked })} />Also show in Events</label>}
+            <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2">
+              <div>
+                <AdminFieldLabel htmlFor="event-status" label="Status" />
+                {editing ? <div className="space-y-1">
+                  <select id="event-status" value={status} onChange={event => setStatus(event.target.value as EventStatus)}>
+                    <option value="published">Published</option><option value="draft">Draft</option><option value="cancelled">Cancelled</option>
+                  </select>
+                </div> : <output id="event-status" className="flex min-h-10 flex-wrap items-center gap-2 text-xs text-gray-500">
+                  <span className="rounded-full border border-gray-200 bg-gray-50 px-2 py-1 font-medium text-gray-700">Draft</span>
+                  <span>Not published</span>
+                </output>}
+              </div>
+              <div className="flex min-h-10 items-center gap-2">
+                <input id="event-pinned" type="checkbox" checked={isPinned} onChange={event => setIsPinned(event.target.checked)} />
+                <AdminFieldLabel htmlFor="event-pinned" label="Pin to top" />
+              </div>
             </div>
-          </div>
-        </div>
+            <EventAudienceFields audience={audience} onChange={setAudience} />
+          </section>
 
-        {formError && (
-          <div className="mt-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-            {formError}
-          </div>
-        )}
-
-        <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="text-xs text-gray-500">
-            {editing ? (
-              <span>
-                Editing: <b className="text-gray-800">{editing.title}</b>
-              </span>
-            ) : (
-              <span>
-                New events are created as <b>Draft</b>. Publish from the list when ready.
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!canSubmit || submitting}
-            className={[
-              "h-10 px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2",
-              "border transition w-full sm:w-auto",
-              !canSubmit || submitting
-                ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
-                : "bg-[#044421] text-white border-[#044421] hover:bg-[#06603a]",
-            ].join(" ")}
-          >
-            <FontAwesomeIcon icon={faPlus} />
-            <span>{submitting ? <Loader variant="inline" label="Saving…" /> : editing ? "Save changes" : "Create draft"}</span>
-          </button>
-        </div>
+          {formError && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+          <footer className="mt-5 flex flex-col gap-3 border-t border-gray-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="min-w-0 break-words text-xs text-gray-500">{editing ? editing.title : "New event"}</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              {editing && <button type="button" onClick={resetForm} disabled={submitting}>Cancel</button>}
+              <button type="button" onClick={() => void handleSubmit()} disabled={!canSubmit || submitting} className="admin-primary-button w-full sm:w-auto">
+                <FontAwesomeIcon icon={editing ? faPen : faPlus} />
+                {submitting ? <Loader variant="inline" label="Saving..." /> : editing ? "Save changes" : "Create draft"}
+              </button>
+            </div>
+          </footer>
+        </fieldset>
+        <EventMutationFeedback mutation={mutation} onResolved={resolved} />
       </div>
 
       {/* LIST SECTION */}
       <div className="mt-4">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-sm font-semibold text-gray-900">Current events</h3>
-          <span className="text-xs text-gray-500">{loadingList ? "Loading…" : `${events.length} total`}</span>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold text-gray-900">{tripEditor ? 'Origin trips' : 'Current events'}</h3>
+          <div className="admin-form flex min-w-0 flex-wrap items-center gap-2"><label>Status filter<select value={listFilter} onChange={change => setListFilter(change.target.value)}><option value="all">All events</option><option value="published">Published</option><option value="draft">Drafts</option><option value="cancelled">Cancelled</option></select></label>
+            <button type="button" disabled={loadingList} onClick={() => void fetchEvents()}>Refresh list</button><span className="text-xs text-gray-500">{loadingList ? 'Loading...' : `${events.length} total`}</span></div>
         </div>
+        {listError && <p role="alert" className="mb-3 text-sm text-red-700">{listError}</p>}
 
         {events.length === 0 && !loadingList ? (
-          <div className="text-sm text-gray-500 italic">No events created yet.</div>
+          <div className="text-sm text-gray-500 italic">{tripEditor ? 'No origin trips created yet.' : 'No events created yet.'}</div>
         ) : (
           <div className="space-y-2">
             {computed.pinned.length > 0 && (
@@ -1201,10 +1108,10 @@ const EventsManager: React.FC = () => {
 
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
               <div className="px-4 py-3 border-b bg-gray-50 flex items-center justify-between">
-                <div className="text-xs font-semibold text-gray-700">All events</div>
-                <div className="text-[11px] text-gray-500">
+                <div className="text-xs font-semibold text-gray-700">{tripEditor ? 'All trips' : 'All events'}</div>
+                {!tripEditor && <div className="text-[11px] text-gray-500">
                   Drafts show <b>Publish</b>. Published shows a <b>Reminder</b> bell.
-                </div>
+                </div>}
               </div>
 
               <div className="p-3 space-y-2">
@@ -1220,15 +1127,6 @@ const EventsManager: React.FC = () => {
           </div>
         )}
       </div>
-
-      <BulkEmailHistory revision={bulkRevision} disabled={bulkRunningId !== null}
-        activeJob={bulkResult?.id === bulkRunningId ? bulkResult : null}
-        eventStatuses={Object.fromEntries(events.map(event => [event.id, event.status]))}
-        onPause={() => bulkController.current?.abort()}
-        onResume={async (job, retry) => {
-          const result = await executeBulkSend(job.id, retry);
-          if (!bulkEmailSucceeded(result)) throw new Error(bulkEmailProblem(result));
-        }} />
 
       {/* PUBLISH MODAL */}
       {publishOpen && publishFor && (
@@ -1363,7 +1261,9 @@ const EventsManager: React.FC = () => {
               <div className="min-w-0">
                 <h3 className="text-base font-semibold text-gray-900">Send reminder</h3>
                 <p className="text-xs text-gray-500 mt-1">
-                  Sends a reminder email to users (filtered by backend).
+                  {reminderFor.audience?.mode === 'invited'
+                    ? 'Only eligible invited accounts will receive this reminder.'
+                    : 'Eligible portal accounts will receive this reminder.'}
                 </p>
               </div>
               <button
@@ -1468,7 +1368,7 @@ const EventsManager: React.FC = () => {
       {confirmOpen && (
         <div
           className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
-          onClick={() => setConfirmOpen(false)}
+          onClick={() => { if (!deleting && !mutation.busy && !mutation.uncertain) setConfirmOpen(false); }}
         >
           <div
             className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-gray-200"
@@ -1483,19 +1383,20 @@ const EventsManager: React.FC = () => {
               <p className="text-sm text-gray-800">
                 Are you sure you want to delete <span className="font-semibold">{toDelete?.title}</span>?
               </p>
+              <EventMutationFeedback mutation={mutation} onResolved={resolved} />
 
               <div className="mt-5 flex justify-end gap-2">
                 <button
                   onClick={() => setConfirmOpen(false)}
                   className="h-10 px-4 rounded-lg border border-gray-300 bg-white text-sm hover:bg-gray-50"
-                  disabled={deleting}
+                  disabled={deleting || mutation.busy || mutation.uncertain}
                 >
                   Cancel
                 </button>
 
                 <button
                   onClick={confirmDelete}
-                  disabled={deleting}
+                  disabled={deleting || mutation.busy || mutation.uncertain}
                   className="h-10 px-4 rounded-lg bg-red-600 text-white text-sm font-medium
                              hover:bg-red-700 disabled:bg-red-300"
                 >
@@ -1506,6 +1407,12 @@ const EventsManager: React.FC = () => {
           </div>
         </div>
       )}
+      {confirmSave && <EventModal title="Confirm event changes" busy={mutation.busy} onClose={() => setConfirmSave(false)}>
+        <p className="font-semibold">{title}</p><p>This event has participation history. Changes to its title, date or location notify active participants. Cancelling the event invalidates all place confirmations and notifies active participants.</p>
+        <EventMutationFeedback mutation={mutation} onResolved={resolved} />
+        <footer className="flex flex-wrap justify-end gap-2"><button type="button" disabled={mutation.busy || mutation.uncertain} onClick={() => setConfirmSave(false)}>Back</button><button type="button" className="admin-primary-button" disabled={mutation.busy || mutation.uncertain} onClick={() => void handleSubmit(true)}>Confirm changes</button></footer>
+      </EventModal>}
+      {participantsFor && <EventParticipants eventId={participantsFor} onClose={() => setParticipantsFor(null)} onChanged={() => void fetchEvents()} />}
     </div>
   );
 };

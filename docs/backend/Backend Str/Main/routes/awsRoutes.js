@@ -7,10 +7,12 @@ const { v4: uuidv4 } = require('uuid');
 const { renderInternalEmail, buildInternalDocxEmail } = require('./internalEmailTemplate');
 const { buildCustomerPdfEmail } = require('./customerEmailTemplate');
 const createAdminSampleHandler = require('./sampleAdmin');
+const createEventParticipationHandler = require('./eventParticipation');
 
 const router = express.Router();
 
 router.post('/admin-samples', (req, res) => createAdminSampleHandler({ admin: require('firebase-admin'), ses })(req, res));
+router.post('/event-participation', (req, res) => createEventParticipationHandler({ admin: require('firebase-admin'), ses, s3 })(req, res));
 
 //-------------------------------------------------------
 //-------------------- Send Contact request -------------

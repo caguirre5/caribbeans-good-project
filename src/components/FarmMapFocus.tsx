@@ -12,26 +12,34 @@ export default function FarmMapFocus({ coordinates }: { coordinates: [number, nu
     let ready = false;
     let visible = typeof IntersectionObserver === 'undefined';
     let animating = false;
+    let disposed = false;
+    let removed = false;
     let timer: number | undefined;
 
     const clearTimer = () => {
       if (timer !== undefined) window.clearTimeout(timer);
       timer = undefined;
     };
+    const stopAnimation = () => {
+      // MapContainer can remove Leaflet's panes before this child's cleanup.
+      const shouldStop = animating && !removed && !!map.getPane('mapPane');
+      animating = false;
+      if (shouldStop) map.stop();
+    };
     const cancel = () => {
+      if (disposed || removed) return;
       finished.current = true;
       clearTimer();
-      if (animating) map.stop();
-      animating = false;
+      stopAnimation();
     };
     const finishAnimation = () => { animating = false; };
     const schedule = () => {
       clearTimer();
-      if (finished.current || !ready || !visible || document.hidden) return;
+      if (disposed || removed || finished.current || !ready || !visible || document.hidden) return;
       // Give the initial country view a moment before focusing this farm.
       timer = window.setTimeout(() => {
         timer = undefined;
-        if (finished.current || document.hidden) return;
+        if (disposed || removed || finished.current || document.hidden || !map.getPane('mapPane')) return;
         finished.current = true;
         map.invalidateSize({ pan: false });
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,17 +54,20 @@ export default function FarmMapFocus({ coordinates }: { coordinates: [number, nu
         }
       }, 500);
     };
-    const onReady = () => { ready = true; schedule(); };
+    const onReady = () => { if (!disposed && !removed) { ready = true; schedule(); } };
+    const onUnload = () => { removed = true; animating = false; clearTimer(); observer?.disconnect(); };
     const onVisibilityChange = () => {
       if (document.hidden && animating) cancel();
       else schedule();
     };
 
     const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+      if (disposed || removed || !entry) return;
       visible = entry.isIntersecting;
       schedule();
     }, { threshold: 0.2 });
     observer?.observe(container);
+    map.on('unload', onUnload);
     map.whenReady(onReady);
     map.on('moveend', finishAnimation);
     map.on('dragstart', cancel);
@@ -66,14 +77,16 @@ export default function FarmMapFocus({ coordinates }: { coordinates: [number, nu
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      disposed = true;
       clearTimer();
       observer?.disconnect();
       map.off('load', onReady);
       map.off('moveend', finishAnimation);
       map.off('dragstart', cancel);
+      map.off('unload', onUnload);
       for (const event of ['pointerdown', 'wheel', 'keydown']) container.removeEventListener(event, cancel);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      if (animating) map.stop();
+      stopAnimation();
     };
   }, [map, coordinates]);
 

@@ -76,6 +76,7 @@ function setup({ withSdk = false } = {}) {
     require: name => {
       if (name === 'node:crypto') return crypto;
       if (name === './broadcastManager') return require('../docs/backend/Backend Str/Main/routes/broadcastManager');
+      if (name === './eventAudience') return require('../docs/backend/Backend Str/Main/routes/eventAudience');
       if (name === 'aws-sdk') return { SES: class { constructor(options) { state.clientConfig = options; return sender; } } };
       throw new Error(`Unexpected dependency: ${name}`);
     } });
@@ -230,6 +231,29 @@ test('publishing uses one stable job and cancelled events cannot continue sendin
   api.data.get('companyEvents/event-1').status = 'cancelled';
   assert.equal((await api.process(payload.jobId)).status, 409);
   assert.equal(api.calls.length, 0);
+});
+
+test('event email jobs snapshot only invited recipients without sending on start', async () => {
+  const api = setup();
+  api.data.set('companyEvents/event-1', { status: 'draft', audience: { mode: 'invited', userIds: ['alice'] } });
+  const start = await api.start({ purpose: 'event_publish', eventId: 'event-1', jobId: 'publish_event-1' });
+  assert.equal(start.status, 200);
+  assert.equal(start.body.eligibleEmails, 1);
+  assert.equal(start.body.audienceLabel, 'Invited portal accounts');
+  assert.equal(api.calls.length, 0);
+  assert.equal((await api.process('publish_event-1')).status, 200);
+  assert.deepEqual(api.calls.map(call => call.email), ['alice@example.test']);
+});
+
+test('a queued event reminder rechecks visibility before sending to each account', async () => {
+  const api = setup();
+  api.data.set('companyEvents/event-1', { status: 'published' });
+  const start = await api.start({ purpose: 'event_reminder', eventId: 'event-1' });
+  assert.equal(start.body.eligibleEmails, 2);
+  api.data.get('companyEvents/event-1').audience = { mode: 'invited', userIds: ['alice'] };
+  const sent = await api.process();
+  assert.equal(sent.body.skipped, 1);
+  assert.deepEqual(api.calls.map(call => call.email), ['alice@example.test']);
 });
 
 test('history returns counts and issues without HTML or the internal recipient registry', async () => {
