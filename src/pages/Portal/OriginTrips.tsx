@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleNotch, faLocationDot, faRotate } from '@fortawesome/free-solid-svg-icons';
 import useEventOverview from '../../hooks/useEventOverview';
-import EventParticipationDialog from '../../components/EventParticipationDialog';
+import OriginTripDetails from './OriginTripDetails';
 import { EventCoverImage } from '../../components/EventCoverInput';
 import { formatParticipationDate, participationAction, participationLabels } from '../../utils/eventParticipation';
 import tripLandscape from '../../assets/optimized/homeFarm-960.webp';
@@ -17,6 +17,17 @@ export default function OriginTrips() {
   const past = trips.filter(event => event.ended && event.trip?.recapPublished).sort((a, b) => (b.startAtMs || 0) - (a.startAtMs || 0));
   const entries = new Map(overview?.mine.map(item => [item.event.id, item.entry]));
   const visible = view === 'upcoming' ? upcoming : past;
+  const returning = useRef<string | null>(null);
+  const returnButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!selected && !loading && returning.current) {
+      returnButton.current?.focus();
+      returning.current = null;
+    }
+  }, [selected, loading]);
+  if (selected) return <OriginTripDetails key={currentUser?.uid + selected.id}
+    eventId={selected.id} initialIntent={selected.intent} onChanged={reload}
+    onBack={() => { returning.current = selected.id; setSelected(null); }} />;
   return <div className="min-w-0 bg-[#f6faf7]">
     <header className="relative isolate flex min-h-60 items-end overflow-hidden bg-[#19462b] sm:min-h-72">
       <img src={tripLandscape} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover object-[center_58%]" width={960} height={640} fetchPriority="high" />
@@ -41,7 +52,7 @@ export default function OriginTrips() {
           <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">{visible.map(event => {
             const status = entries.get(event.id)?.status;
             const canJoin = view === 'upcoming' && !event.closedReason && (!status || status === 'cancelled');
-            return <article key={event.id} className="min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white">
+            return <article key={event.id} className="relative isolate min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white transition-colors hover:border-[#044421]/40 focus-within:border-[#044421]">
               <EventCoverImage src={event.cover?.url} alt={event.cover?.alt || event.title} fallbackTitle={event.title} className="aspect-video w-full !rounded-none" />
               <div className="space-y-3 p-4">
                 <p className="text-xs font-medium text-gray-600">{formatParticipationDate(event)}</p>
@@ -50,13 +61,14 @@ export default function OriginTrips() {
                 {event.description && <p className="line-clamp-3 break-words text-sm leading-6 text-gray-700">{event.description}</p>}
                 {view === 'upcoming' && (status || event.closedReason) && <p className="text-sm font-medium text-[#19462b]">{status ? participationLabels[status] : event.closedReason}</p>}
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <button type="button" onClick={() => setSelected({ id: event.id, intent: 'view' })}>{view === 'past' ? 'View recap' : 'View trip'}</button>
-                  {canJoin && <button type="button" className="admin-primary-button" onClick={() => setSelected({ id: event.id, intent: 'join' })}>{participationAction(event)}</button>}
+                  <button ref={returning.current === event.id ? returnButton : undefined} type="button"
+                    className="after:absolute after:inset-0 after:z-10 after:cursor-pointer after:content-['']"
+                    onClick={() => setSelected({ id: event.id, intent: 'view' })}>{view === 'past' ? 'View recap' : 'View trip'}</button>
+                  {canJoin && <button type="button" className="admin-primary-button relative z-20" onClick={() => setSelected({ id: event.id, intent: 'join' })}>{participationAction(event)}</button>}
                 </div>
               </div>
             </article>;
           })}</div>}
     </section>
-    {selected && <EventParticipationDialog eventId={selected.id} initialIntent={selected.intent} onClose={() => setSelected(null)} onChanged={reload} />}
   </div>;
 }

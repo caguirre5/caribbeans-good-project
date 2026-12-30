@@ -34,7 +34,7 @@ async function run() {
     } }] });
   const content = ['src/components/EventsPanel.tsx', 'src/components/EventParticipants.tsx', 'src/components/EventParticipationDialog.tsx',
     'src/components/EventModal.tsx', 'src/components/EventMutationFeedback.tsx', 'src/components/EventParticipationFields.tsx', 'src/components/AdminFieldLabel.tsx', 'src/components/EventCoverInput.tsx', 'src/pages/Portal/AdminSection/EventsManager.tsx',
-    'src/components/EventGalleryInput.tsx', 'src/components/EventDetailMedia.tsx', 'src/components/EventAudienceFields.tsx', 'src/pages/Portal/OriginTrips.tsx']
+    'src/components/EventGalleryInput.tsx', 'src/components/EventDetailMedia.tsx', 'src/components/EventAudienceFields.tsx', 'src/pages/Portal/OriginTrips.tsx', 'src/pages/Portal/OriginTripDetails.tsx']
     .map(file => ({ raw: fs.readFileSync(path.join(root, file), 'utf8'), extension: 'tsx' }));
   const styles = (await postcss([tailwind({ content })]).process('@tailwind base;@tailwind components;@tailwind utilities;', { from: undefined })).css +
     bundle.outputFiles.filter(file => file.path.endsWith('.css')).map(file => file.text).join('\n');
@@ -264,21 +264,26 @@ async function run() {
         const tripCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: tripTitle, exact: true }) });
         await tripCard.waitFor();
         await page.screenshot({ path: path.join(output, `origin-trips-${width}.png`), fullPage: true });
-        await tripCard.getByRole('button', { name: 'View trip', exact: true }).click();
+        await tripCard.click({ position: { x: 40, y: 40 } });
         await page.getByText('Day 1: Cupping with producers').waitFor();
         assert.equal(plays, 0);
-        await page.getByRole('button', { name: 'Enlarge photo 2', exact: true }).click();
-        const lightbox = page.getByRole('dialog', { name: 'Photo 2 of 2' });
-        await lightbox.getByRole('img', { name: 'Coffee drying patio' }).waitFor();
-        await lightbox.getByRole('button', { name: 'Close event dialog' }).click();
+        await page.getByRole('button', { name: 'View photo 2', exact: true }).click();
+        await page.getByRole('img', { name: 'Coffee drying patio' }).waitFor();
+        assert.equal(await page.getByRole('dialog').count(), 0);
+        assert.equal(await page.locator('body').evaluate(body => body.scrollWidth <= window.innerWidth), true);
+        await page.screenshot({ path: path.join(output, `trip-detail-${width}.png`), fullPage: true });
         await page.getByRole('button', { name: 'Play video' }).click();
         await page.frameLocator('iframe[title="Guatemala producer visit video"]').getByText('Isolated video fixture').waitFor();
         assert.equal(plays, 1);
-        await page.getByRole('button', { name: 'Close event dialog' }).click();
+        await page.getByRole('button', { name: 'Back to Origin Trips' }).click();
         await tripCard.getByRole('button', { name: 'Request a place' }).click();
+        await page.getByLabel('Message to the team (optional)').fill('Trip fixture');
+        assert.equal(await page.getByRole('dialog').count(), 0);
         await page.getByRole('button', { name: 'Confirm request' }).click();
         await page.getByRole('heading', { name: 'Awaiting approval' }).waitFor();
         await page.getByRole('button', { name: 'Done', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel request', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Back to Origin Trips' }).click();
         await tripCard.getByText('Awaiting approval', { exact: true }).waitFor();
 
         await page.getByRole('button', { name: 'Bob view', exact: true }).click();
@@ -321,7 +326,8 @@ async function run() {
         assert.equal(await page.getByRole('button', { name: /Request a place|Sign up|interested/ }).count(), 0);
         await page.getByRole('button', { name: 'View recap' }).click();
         await page.getByText('A day with the producers').waitFor();
-        await page.getByRole('button', { name: 'Close event dialog' }).click();
+        await page.getByRole('button', { name: 'Back to Origin Trips' }).click();
+        await page.getByRole('button', { name: 'View recap' }).waitFor();
         assert.equal(await page.locator('body').evaluate(body => body.scrollWidth <= window.innerWidth), true);
 
         await page.getByRole('button', { name: 'Admin view', exact: true }).click();
